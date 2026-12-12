@@ -11,7 +11,8 @@
     <OutputPath>.</OutputPath>
     <Name>TTAI.SignLanguage.SignToWord.Model</Name>
     <RootNamespace>TTAI.SignLanguage.SignToWord.Model</RootNamespace>
-    <InterpreterId>Global|VisualStudio|ttsigntowordpy312</InterpreterId>
+    <InterpreterId>
+    </InterpreterId>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <DebugSymbols>true</DebugSymbols>
@@ -41,15 +42,23 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
-    <InterpreterReference Include="Global|VisualStudio|ttsigntowordpy312" />
-  </ItemGroup>
-  <ItemGroup>
     <Folder Include="models\" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="models\hand_landmarker.task" />
     <Content Include="models\pose_landmarker_full.task" />
     <Content Include="requirements.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Interpreter Include="ttsigntowordpy312\">
+      <Id>ttsigntowordpy312</Id>
+      <Version>3.12.15</Version>
+      <Description>ttsigntowordpy312 (CPython 3.12.15 (64-bit))</Description>
+      <InterpreterPath>Scripts\python.exe</InterpreterPath>
+      <WindowsInterpreterPath>Scripts\pythonw.exe</WindowsInterpreterPath>
+      <PathEnvironmentVariable>PYTHONPATH</PathEnvironmentVariable>
+      <Architecture>X64</Architecture>
+    </Interpreter>
   </ItemGroup>
   <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
   <!-- Uncomment the CoreCompile target to enable the Build command in
