@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="../../test/TTAI.SignLanguage.SignToWord.Model.Test/TTAI.SignLanguage.SignToWord.Model.Test.pyproj" Type="888888a0-9f3d-457c-b088-3a5042f75d52" Id="0e64010d-f2c7-4164-8c9a-325accd5b315">
+    <Build Project="false" />
+  </Project>
+  <Project Path="TTAI.SignLanguage.SignToWord.Model/TTAI.SignLanguage.SignToWord.Model.pyproj" Type="888888a0-9f3d-457c-b088-3a5042f75d52" Id="321e909d-d81f-4e88-b605-5f519297d6c3">
+    <Build Project="false" />
+  </Project>
+</Solution>

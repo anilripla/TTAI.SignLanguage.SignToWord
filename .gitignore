@@ -1,0 +1,148 @@
+gitignore
+## ============================================================================
+## 1. VISUAL STUDIO & .NET (Class Libraries, Test Projects, & .NET MAUI)
+## ============================================================================
+
+# Visual Studio User-Specific & Cache Files
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+
+# Build Results & Binaries
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# .NET MAUI & Mobile Platform Artifacts (Android / iOS / Windows)
+*.apk
+*.aab
+*.ipa
+*.appx
+*.msix
+*.appxsym
+*.appxupload
+AppPackages/
+BundleArtifacts/
+.maui/
+
+# Test Results & Code Coverage
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.info
+*.lcov
+
+# NuGet Packages & Local Restore Caches
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Local Secrets & App Settings Overrides
+appsettings.Development.json
+appsettings.Local.json
+secrets.json
+*.pfx
+*.snk
+*.keystore
+*.jks
+
+
+## ============================================================================
+## 2. PYTHON & AI WORKSPACE (MediaPipe, OpenCV, PyTorch)
+## ============================================================================
+
+# Virtual Environments (Eliminates the ~10,000 library files)
+env/
+.env/
+venv/
+.venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Python Bytecode, Packaging & Caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+.Python
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter / Interactive Prototyping Checkpoints
+.ipynb_checkpoints/
+
+
+## ============================================================================
+## 3. AI DATASETS, CACHES & LARGE MODEL ARTIFACTS
+## ============================================================================
+
+# Local Dataset, Video & Extracted Keypoint Outputs
+processed_cache*/
+asl_data/
+*.npy
+*.npz
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.tar
+*.zip
+
+# Large Trained Weights & Checkpoints (Keep ONNX/Task small assets or ignore if large)
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+# Uncomment below if you store .task or .onnx files on your Synology NAS instead of Git:
+# *.task
+# *.onnx
+
+
+## ============================================================================
+## 4. OS JUNK FILES (Windows, Linux, macOS)
+## ============================================================================
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+*~
+*.swp
