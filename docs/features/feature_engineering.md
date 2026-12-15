@@ -1,17 +1,13 @@
 ---
-title: Feature Extraction
+title: Feature Engineering
 description: Key features are extracted from a short movie file so the model can make predictions.
 has_children: true
-nav_order: 7
+nav_order: 1
 ---
 
-# Dataset
+# Feature Engineering
 
-ASL Citizen is a large-scale, video dataset for Isolated Sign Language Recognition (ISLR) created by Microsoft Research, Boston University, the University of Washington, and the University of Maryland. Released in 2023, it is the largest public single-sign American Sign Language (ASL) dataset to date, containing roughly 84,000 videos across 2,731 distinct ASL signs (glosses) recorded by 52 Deaf and hard-of-hearing signers.
-
-# Video Description
-
-The dataset comprises short video files (2 -3 seconds) in length of various persons signing a word. The data set is organized across 2,731 distinct words (glosses).
+This section covers how to extract features for the dataset to train the model.
 
 # Body and Hand Landmarks
 
@@ -25,11 +21,14 @@ MediaPipe is an open-source, cross-platform framework developed by Google for bu
 
 It is widely used for real-time computer vision tasks—such as tracking human poses, hands, and faces—without requiring heavy server-side hardware or deep machine learning expertise to set up.
 
-## 1. MediaPipe Pose Landmarks
+## MediaPipe Pose Landmarks
 
-The full MediaPipe Pose Landmarker detects 33 3D body keypoints spanning the face, torso, arms, and legs.
+The full MediaPipe Pose Landmarker detects 33 body keypoints spanning the face, torso, arms, and legs.
 
-Upper-Body Subset (POSE_UPPER): For sign language and upper-body gesture models, lower-body joints (hips, knees, ankles, feet) add noise rather than signal. The pipeline slice **7** core upper-body indices:
+### Upper-Body Subset (POSE_UPPER)
+
+For sign language and upper-body gesture models, lower-body joints (hips, knees, ankles, feet) add noise rather than signal. The pipeline slice **7** core upper-body indices:
+
 -  Face anchor: 0 (Nose)
 -  Shoulders: 11 (Left Shoulder), 12 (Right Shoulder)
 - Elbows: 13 (Left Elbow), 14 (Right Elbow)
@@ -38,9 +37,9 @@ Upper-Body Subset (POSE_UPPER): For sign language and upper-body gesture models,
 ![Media Pipe Body Pose](../images/body_pose.png)
 
 
-## 2. MediaPipe Hand Landmarks (21 Keypoints per Hand)
+## MediaPipe Hand Landmarks (21 Keypoints per Hand)
 
-The MediaPipe Hand Landmarker detects 21 3D keypoints per hand alongside a handedness classification (Left or Right).
+The MediaPipe Hand Landmarker detects 21 keypoints per hand alongside a handedness classification (Left or Right).
 
 - 0: Wrist (root anchor of the hand skeleton)
 - 1 – 4: Thumb (CMC, MCP, IP, TIP)
@@ -71,7 +70,7 @@ Because sign language is a 4D visual language (3D space + time), a single frame 
 
 # extractor.py
 
-``extractor.py`` converts raw sign language videos into compact, fixed-length ``.npy`` skeleton files containing 49 3D pose and hand keypoints per frame so the AI model can train quickly without decoding video files.
+``extractor.py`` converts raw sign language videos into compact, fixed-length ``.npy`` skeleton files containing 49 pose and hand keypoints per frame so the AI model can train quickly without decoding video files.
 
 
 ## What It Does Step-by-Step
