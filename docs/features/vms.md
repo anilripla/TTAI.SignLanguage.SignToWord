@@ -19,11 +19,11 @@ Execute ``run_extractor.py`` across multiple VMs to generate the ``.npy`` files 
 
 ```bash
 ssh user@vm-ip
-python3 --version   # Should be 3.10 or higher
+python3 --version   # Should be 3.12.x
 git --version
 ```
 
-- If git or venv is missing on Ubuntu/Debian:
+- Install required packages on Ubuntu/Debian:
 
 ```bash
 sudo apt update && sudo apt install -y git python3-venv python3-pip
@@ -58,8 +58,10 @@ pip install -r src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Mod
 mkdir -p /var/tmp/asl_data
 cd /var/tmp/asl_data
 
-wget -c "[https://download.microsoft.com/download/b/8/8/b88c0bae-e6c1-43e1-8726-98cf5af36ca4/ASL_Citizen.zip](https://download.microsoft.com/download/b/8/8/b88c0bae-e6c1-43e1-8726-98cf5af36ca4/ASL_Citizen.zip)" -O ASL_Citizen.zip
+wget -c "https://download.microsoft.com/download/b/8/8/b88c0bae-e6c1-43e1-8726-98cf5af36ca4/ASL_Citizen.zip" -O ASL_Citizen.zip
 ```
+
+- You can also download to a shared drive and do a one time save to the VM
 
 - Extract & Arrange videos/, splits/, and processed_cache/
 
@@ -87,11 +89,6 @@ export ASL_ENV=vm
 export ASL_DATA_DIR=/var/tmp/asl_data
 
 python -u -m extractor.run_extractor \
-  --data-dir /var/tmp/asl_data \
-  --video-dir /var/tmp/asl_data/videos \
-  --cache-dir /var/tmp/asl_data/processed_cache \
-  --splits-dir /var/tmp/asl_data/splits \
-  --model-dir ./models \
   --shard 0 \
   --num-shards 3 \
   2>&1 | tee /var/tmp/asl_data/shard_0.log
@@ -107,56 +104,19 @@ When you run `extractor.py` across 3 VMs using `--shard 0`, `--shard 1`, and `--
 
 Because each VM writes its shard's output (`--shard 0`, `--shard 1`, or `--shard 2` with `--num-shards 3`) to its own **local disk** (`CACHE_DIR`, e.g., `/var/tmp/asl_data/processed_cache`), consolidate all finalized `<video_stem>.npy` files into a single directory before running validation or model training.
 
-- Confirm SSH access first from your target/training machine (for example, VM 1) to VM 2 and VM 3 using your actual Linux username and VM IP/hostname (and an SSH key pair if you want unattended pulls without password prompts):
+- Pull completed `.npy` files to a Shared Storage location
+
+- For instance, you can use ``rsync`` to save the files to a shared location
 
 ```bash
-ssh user@vm2 "ls -la /var/tmp/asl_data/processed_cache | head"
-ssh user@vm3 "ls -la /var/tmp/asl_data/processed_cache | head"
+rsync -avP /var/tmp/asl_data/processed_cache/ admin_user@192.168.1.X:/volume1/ASLSharedFolder/processed_cache/
 ```
 
-- Pull Completed `.npy` Files to a Single Target Machine
 
-- Run the following commands from your **target machine** (for example, **VM 1**) to copy finalized `.npy` files from **VM 2** and **VM 3** into the local `processed_cache/` folder while skipping in-progress `.*.tmp.npy` files:
-
-```bash
-mkdir -p /var/tmp/asl_data/processed_cache
-
-# Pull shard 1 (.npy) files from VM 2
-rsync -avh --progress \
-  --include="*.npy" \
-  --exclude=".*.tmp.npy" \
-  --exclude="*" \
-  user@vm2:/var/tmp/asl_data/processed_cache/ \
-  /var/tmp/asl_data/processed_cache/
-
-# Pull shard 2 (.npy) files from VM 3
-rsync -avh --progress \
-  --include="*.npy" \
-  --exclude=".*.tmp.npy" \
-  --exclude="*" \
-  user@vm3:/var/tmp/asl_data/processed_cache/ \
-  /var/tmp/asl_data/processed_cache/
-  ```
 
   - Verify all ```.npy`` files are combined in the single directory and use these files to train the model.
 
-  # Actual Run 
 
-  The following is the results for an actual run on **3 Virtual Machines**.
-
-  ```Bash
-  Each VM:
-  Memory : 12 GB
-  Processor: AMD Ryzen 5 3500U
-  CPU: 7 cores
-  Storage: SSD 320 GB
-  ```
-
-  ```Bash
-  VM1 - rcladmin@192.168.0.31
-  VM2 - rcladmin@192.168.0.51
-  VM3 - ecladmin@192.168.0.71
-  ```
 
  
 
