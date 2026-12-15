@@ -30,14 +30,14 @@
     <Compile Include="train\model.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="feature\run_cache.py">
+    <Compile Include="feature\run_extractor.py">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="train\train.py">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="feature\landmark_visualizer.py" />
-    <Compile Include="feature\feature_visualizer.py">
+    <Compile Include="data\feature_visualizer.py">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="__init__.py" />

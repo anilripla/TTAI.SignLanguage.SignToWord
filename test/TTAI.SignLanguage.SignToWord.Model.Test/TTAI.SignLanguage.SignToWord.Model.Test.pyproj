@@ -4,7 +4,7 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>0e64010d-f2c7-4164-8c9a-325accd5b315</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>feature\extractor_test.py</StartupFile>
+    <StartupFile>feature\landmark_visualizer_test.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
@@ -29,7 +29,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="feature\extractor_test.py" />
-    <Compile Include="feature\feature_visualizer_test.py">
+    <Compile Include="data\feature_visualizer_test.py">
       <SubType>Code</SubType>
     </Compile>
   </ItemGroup>
@@ -41,6 +41,7 @@
     <Folder Include="models\" />
     <Folder Include="artifacts\" />
     <Folder Include="feature\" />
+    <Folder Include="data\" />
   </ItemGroup>
   <ItemGroup>
     <InterpreterReference Include="MSBuild|ttsigntowordpy312|D:\dev\aiicentre\project\src\TTAI.SignLanguage.SignToWord\TTAI.SignLanguage.SignToWord.Model\TTAI.SignLanguage.SignToWord.Model.pyproj" />

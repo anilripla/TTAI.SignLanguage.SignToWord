@@ -1,8 +1,8 @@
-# Sign to Text Docs
+# Sign to Word Docs
 
 The documentation for the Sign to Text project.
 
-View it online at: https://docs.rclapp.com
+View it online at: https://anilripla.github.io/TTAI.SignLanguage.SignToWord/
 
 # Contribute to the documentation
 

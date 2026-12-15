@@ -9,11 +9,11 @@ nav_order: 2
 
 This section covers feature extraction using multiple Linux Virtual Machines.
 
-Run ``extractor.py`` across multiple VMs to generate the ``.npy`` files to train the model.
+Execute ``run_extractor.py`` across multiple VMs to generate the ``.npy`` files to train the model.
 
 **Follow these instructions for each VM**
 
-# Install ``extractor.py``
+# Install the project
 
 - SSH into your VM and ensure git and Python 3.10+ are available:
 
@@ -29,7 +29,7 @@ git --version
 sudo apt update && sudo apt install -y git python3-venv python3-pip
 ```
 
-- Clone the repository into a workspace folder (for example, ~/projects):
+- Clone the repository project into a workspace folder (for example, ~/projects):
 
 ```bash
 mkdir -p ~/projects && cd ~/projects
@@ -50,7 +50,7 @@ pip install --upgrade pip
 pip install -r src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Model/requirements.txt
 ```
 
-# Download and Save the DataSet (~42.8 GB)
+# Download and Save the ASL Citizen DataSet (~42.8 GB)
 
 - Use wget -c (resumable download) directory ``/var/tmp/asl_data``:
 
@@ -77,7 +77,7 @@ With `--num-shards 3`, all discovered videos are sorted deterministically into a
 * **VM 2 (`--shard 1`):** Processes indices `1, 4, 7, 10, ...`
 * **VM 3 (`--shard 2`):** Processes indices `2, 5, 8, 11, ...`
 
-- Run ``extractory.py`` , for Shard 0 (VM 1)
+- Execute ``run_extractory.py`` , for Shard 0 (VM 1)
 
 ```bash
 cd ~/projects/TTAI.SignLanguage.SignToWord/src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Model
@@ -86,7 +86,7 @@ source .venv/bin/activate
 export ASL_ENV=vm
 export ASL_DATA_DIR=/var/tmp/asl_data
 
-python extractor.py \
+python -u -m extractor.run_extractor \
   --data-dir /var/tmp/asl_data \
   --video-dir /var/tmp/asl_data/videos \
   --cache-dir /var/tmp/asl_data/processed_cache \

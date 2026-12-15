@@ -99,7 +99,7 @@ def render_verification_video(video_path: Path, seq: np.ndarray, out_path: Path,
         canvas = raw_frames[frame_idx].copy()
         kps = seq[step_i]  # (49, 3)
 
-        # 1. Draw Pose (0..6) in Yellow
+        # Draw Pose (0..6) in Yellow
         for a, b in POSE_CONNECTIONS:
             if is_valid(kps[a]) and is_valid(kps[b]):
                 cv2.line(canvas, to_px(kps[a]), to_px(kps[b]), (0, 255, 255), 2)
@@ -107,7 +107,7 @@ def render_verification_video(video_path: Path, seq: np.ndarray, out_path: Path,
             if is_valid(kps[idx]):
                 cv2.circle(canvas, to_px(kps[idx]), 5, (0, 255, 255), -1)
 
-        # 2. Draw Anatomical Left Hand (7..27) in Blue
+        # Draw Anatomical Left Hand (7..27) in Blue
         for a, b in HAND_CONNECTIONS:
             pa, pb = kps[7 + a], kps[7 + b]
             if is_valid(pa) and is_valid(pb):
@@ -116,7 +116,7 @@ def render_verification_video(video_path: Path, seq: np.ndarray, out_path: Path,
             if is_valid(kps[idx]):
                 cv2.circle(canvas, to_px(kps[idx]), 3, (255, 140, 0), -1)
 
-        # 3. Draw Anatomical Right Hand (28..48) in Green
+        # Draw Anatomical Right Hand (28..48) in Green
         for a, b in HAND_CONNECTIONS:
             pa, pb = kps[28 + a], kps[28 + b]
             if is_valid(pa) and is_valid(pb):

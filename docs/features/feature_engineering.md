@@ -58,16 +58,6 @@ Using the nose (index 0) as the translation origin anchors every landmark direct
 
 Shoulder scaling divides centered landmark coordinates by the distance between the left and right shoulders (index 1 and index 2) so every signer's body proportions and camera distance normalize to a consistent unit scale.
 
-## Velocity and Acceleration
-
-In sign language recognition, velocity and acceleration are temporal motion features computed from the frame-to-frame changes in landmark coordinates (x, y, z). While raw landmark positions tell the model what handshape is being formed at a single instant, velocity and acceleration capture how fast and in what direction the hands are moving—which is essential for distinguishing signs that share the same handshape.
-
-## Temporal Features
-
-Video frames are individual spatial snapshots of a sign, sequence length (SEQ_LEN) standardizes variable-length videos into a fixed number of time steps, and temporal features capture how landmarks evolve across those time steps.
-
-Because sign language is a 4D visual language (3D space + time), a single frame only captures a static pose. Combining consistent frame sampling (SEQ_LEN) with temporal features lets the neural network recognize movement patterns regardless of whether a signer signs fast or slow.
-
 # extractor.py
 
 ``extractor.py`` converts raw sign language videos into compact, fixed-length ``.npy`` skeleton files containing 49 pose and hand keypoints per frame so the AI model can train quickly without decoding video files.
@@ -88,13 +78,12 @@ Because sign language is a 4D visual language (3D space + time), a single frame 
 
 - Saves Crash-Safe .npy Files: Writes each processed tensor to a hidden temporary file first and atomically renames it to <video_name>.npy so pressing Ctrl+C never leaves corrupted cache files.
 
-# visualizer.py
+# landmark_visualizer.py
 
-``visualizer.py`` (SampleVisualizer) generates a horizontal contact-sheet image from a video by sampling evenly spaced frames, drawing color-coded landmark dots onto the person, and printing each landmark's position, velocity, and acceleration values in the top-left corner.
+``landmark_visualizer.py`` validates extracted 49-landmark sequences for handedness accuracy and renders an annotated verification video overlaying the pose and hand skeletons onto the original video frames.
 
-It acts as a visual debugging tool to inspect both raw landmark alignment on the video and the computed motion features from the dataset.
-
-![Media Pipe Body Pose](../images/visualizer.jpg)
+![Media Pipe Body Pose](../images/landmarks_visualizer.png)
 
 
-
+# run_extractor.py
+run_extractor.py is the command-line entrypoint script that configures the runtime environment and launches KeypointExtractor (from ``.extractor.py``) to batch-extract and cache ASL video keypoints.

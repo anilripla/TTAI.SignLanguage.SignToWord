@@ -19,8 +19,8 @@ if MAIN_PROJECT_DIR.exists() and str(MAIN_PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(MAIN_PROJECT_DIR))
 
 from configuration.config import ASLConfig
-from feature.extractor import KeypointExtractor
-from feature.landmark_visualizer import check_handedness_consistency, render_verification_video
+from extractor.extractor import KeypointExtractor
+from extractor.landmark_visualizer import check_handedness_consistency, render_verification_video
 
 def test_landmark_visualizer() -> None:
     """Test entry point discovered by Visual Studio Test Explorer."""

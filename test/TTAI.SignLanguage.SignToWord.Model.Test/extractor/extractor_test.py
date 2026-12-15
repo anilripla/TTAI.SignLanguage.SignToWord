@@ -7,8 +7,8 @@ import numpy as np
 
 import configuration.config as config_mod
 from configuration.config import ASLConfig
-import feature.extractor as extractor_mod
-from feature.extractor import KeypointExtractor
+import extractor.extractor as extractor_mod
+from extractor.extractor import KeypointExtractor
 
 
 def _create_dummy_models(base_dir: Path) -> Path:
