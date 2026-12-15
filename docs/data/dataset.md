@@ -1,5 +1,5 @@
 ---
-title: Feature Extraction
+title: Data
 description: Key features are extracted from a short movie file so the model can make predictions.
 has_children: false
 nav_order: 1

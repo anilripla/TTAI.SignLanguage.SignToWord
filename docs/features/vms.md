@@ -5,7 +5,7 @@ parent: Feature Engineering
 nav_order: 2
 ---
 
-# Feature Extraction using Multiple Linux VMs
+# Using Multiple Linux VMs
 
 This section covers feature extraction using multiple Linux Virtual Machines.
 
