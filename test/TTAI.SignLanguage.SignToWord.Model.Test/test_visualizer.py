@@ -54,11 +54,11 @@ def main():
         raw_kp=kp,
         landmarks_to_display=[
             Landmark.NOSE,
-            Landmark.RH_INDEX_TIP,
-            Landmark.RH_MIDDLE_TIP,
-            Landmark.RH_THUMB_TIP,
-            Landmark.RH_RING_TIP,
-            Landmark.RH_PINKY_TIP
+            Landmark.LH_INDEX_TIP,
+            Landmark.LH_MIDDLE_TIP,
+            Landmark.LH_THUMB_TIP,
+            Landmark.LH_RING_TIP,
+            Landmark.LH_PINKY_TIP
         ],
     )
     print(f"Output saved to: {output_file}")

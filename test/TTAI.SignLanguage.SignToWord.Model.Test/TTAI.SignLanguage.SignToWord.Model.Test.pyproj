@@ -4,7 +4,7 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>0e64010d-f2c7-4164-8c9a-325accd5b315</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>test_extractor.py</StartupFile>
+    <StartupFile>test_visualizer.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
