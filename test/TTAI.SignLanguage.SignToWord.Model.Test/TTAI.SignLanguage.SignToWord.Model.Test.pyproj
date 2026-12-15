@@ -11,7 +11,7 @@
     <OutputPath>.</OutputPath>
     <Name>TTAI.SignLanguage.SignToWord.Model.Test</Name>
     <RootNamespace>TTAI.SignLanguage.SignToWord.Model.Test</RootNamespace>
-    <InterpreterId>Global|VisualStudio|ttsigntowordpy312</InterpreterId>
+    <InterpreterId>MSBuild|ttsigntowordpy312|D:\dev\aiicentre\project\src\TTAI.SignLanguage.SignToWord\TTAI.SignLanguage.SignToWord.Model\TTAI.SignLanguage.SignToWord.Model.pyproj</InterpreterId>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <DebugSymbols>true</DebugSymbols>
@@ -22,22 +22,13 @@
     <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
   </PropertyGroup>
   <ItemGroup>
-    <InterpreterReference Include="Global|VisualStudio|ttsigntowordpy312" />
-  </ItemGroup>
-  <ItemGroup>
     <Compile Include="test_dataset.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="test_extractor.py">
+    <Compile Include="test_extractor.py" />
+    <Compile Include="test_visualizer.py">
       <SubType>Code</SubType>
     </Compile>
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\TTAI.SignLanguage.SignToWord\TTAI.SignLanguage.SignToWord.Model\TTAI.SignLanguage.SignToWord.Model.pyproj">
-      <Name>TTAI.SignLanguage.SignToWord.Model</Name>
-      <Project>{321e909d-d81f-4e88-b605-5f519297d6c3}</Project>
-      <Private>True</Private>
-    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <Content Include="models\hand_landmarker.task" />
@@ -45,6 +36,16 @@
   </ItemGroup>
   <ItemGroup>
     <Folder Include="models\" />
+  </ItemGroup>
+  <ItemGroup>
+    <InterpreterReference Include="MSBuild|ttsigntowordpy312|D:\dev\aiicentre\project\src\TTAI.SignLanguage.SignToWord\TTAI.SignLanguage.SignToWord.Model\TTAI.SignLanguage.SignToWord.Model.pyproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TTAI.SignLanguage.SignToWord\TTAI.SignLanguage.SignToWord.Model\TTAI.SignLanguage.SignToWord.Model.pyproj">
+      <Name>TTAI.SignLanguage.SignToWord.Model</Name>
+      <Project>{321e909d-d81f-4e88-b605-5f519297d6c3}</Project>
+      <Private>True</Private>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
   <!-- Uncomment the CoreCompile target to enable the Build command in

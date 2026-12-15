@@ -1,0 +1,14 @@
+﻿title: "Sign To Text Docs"
+remote_theme: pmarsceill/just-the-docs
+color_scheme: "dark"
+search_enabled: true
+aux_links:
+  "Sign To Word Docs on GitHub":
+    - "https://github.com/anilripla/docs"
+callouts:
+  information:
+    title: Information
+    color: blue
+  warning:
+    title: Warning
+    color: red

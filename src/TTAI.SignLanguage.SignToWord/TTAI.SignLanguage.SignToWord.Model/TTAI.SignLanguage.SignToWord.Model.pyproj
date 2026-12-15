@@ -4,15 +4,14 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>321e909d-d81f-4e88-b605-5f519297d6c3</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>run_cache.py</StartupFile>
+    <StartupFile>verify_landmarks.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
     <OutputPath>.</OutputPath>
     <Name>TTAI.SignLanguage.SignToWord.Model</Name>
     <RootNamespace>TTAI.SignLanguage.SignToWord.Model</RootNamespace>
-    <InterpreterId>
-    </InterpreterId>
+    <InterpreterId>MSBuild|ttsigntowordpy312|$(MSBuildProjectFullPath)</InterpreterId>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <DebugSymbols>true</DebugSymbols>
@@ -37,6 +36,7 @@
     <Compile Include="train.py">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="verify_landmarks.py" />
     <Compile Include="visualizer.py">
       <SubType>Code</SubType>
     </Compile>
