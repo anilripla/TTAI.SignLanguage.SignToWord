@@ -4,7 +4,7 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>0e64010d-f2c7-4164-8c9a-325accd5b315</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>feature\landmark_visualizer_test.py</StartupFile>
+    <StartupFile>extractor\landmark_visualizer_test.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
@@ -24,11 +24,11 @@
     <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="feature\landmark_visualizer_test.py" />
+    <Compile Include="extractor\landmark_visualizer_test.py" />
     <Compile Include="test_dataset.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="feature\extractor_test.py" />
+    <Compile Include="extractor\extractor_test.py" />
     <Compile Include="data\feature_visualizer_test.py">
       <SubType>Code</SubType>
     </Compile>
@@ -40,7 +40,7 @@
   <ItemGroup>
     <Folder Include="models\" />
     <Folder Include="artifacts\" />
-    <Folder Include="feature\" />
+    <Folder Include="extractor\" />
     <Folder Include="data\" />
   </ItemGroup>
   <ItemGroup>

@@ -4,7 +4,7 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>321e909d-d81f-4e88-b605-5f519297d6c3</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>feature\landmark_visualizer.py</StartupFile>
+    <StartupFile>extractor\landmark_visualizer.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
@@ -23,21 +23,21 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="configuration\config.py" />
-    <Compile Include="data\dataset.py">
+    <Compile Include="feature\dataset.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="feature\extractor.py" />
+    <Compile Include="extractor\extractor.py" />
     <Compile Include="train\model.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="feature\run_extractor.py">
+    <Compile Include="extractor\run_extractor.py">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="train\train.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="feature\landmark_visualizer.py" />
-    <Compile Include="data\feature_visualizer.py">
+    <Compile Include="extractor\landmark_visualizer.py" />
+    <Compile Include="feature\feature_visualizer.py">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="__init__.py" />
@@ -45,8 +45,8 @@
   <ItemGroup>
     <Folder Include="models\" />
     <Folder Include="configuration\" />
+    <Folder Include="extractor\" />
     <Folder Include="feature\" />
-    <Folder Include="data\" />
     <Folder Include="train\" />
   </ItemGroup>
   <ItemGroup>

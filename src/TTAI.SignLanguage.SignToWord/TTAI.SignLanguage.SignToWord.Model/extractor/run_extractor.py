@@ -16,7 +16,7 @@ os.environ["NUMEXPR_NUM_THREADS"] = "1"
 
 import argparse
 from configuration.config import ASLConfig
-from extractor import KeypointExtractor
+from extractor.extractor import KeypointExtractor
 
 
 def parse_args():

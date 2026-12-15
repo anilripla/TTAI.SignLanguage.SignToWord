@@ -18,7 +18,7 @@ Execute ``run_extractor.py`` across multiple VMs to generate the ``.npy`` files 
 - SSH into your VM and ensure git and Python 3.10+ are available:
 
 ```bash
-ssh user@your-vm-ip
+ssh user@vm-ip
 python3 --version   # Should be 3.10 or higher
 git --version
 ```
@@ -139,6 +139,24 @@ rsync -avh --progress \
   ```
 
   - Verify all ```.npy`` files are combined in the single directory and use these files to train the model.
+
+  # Actual Run 
+
+  The following is the results for an actual run on **3 Virtual Machines**.
+
+  ```Bash
+  Each VM:
+  Memory : 12 GB
+  Processor: AMD Ryzen 5 3500U
+  CPU: 7 cores
+  Storage: SSD 320 GB
+  ```
+
+  ```Bash
+  VM1 - rcladmin@192.168.0.31
+  VM2 - rcladmin@192.168.0.51
+  VM3 - ecladmin@192.168.0.71
+  ```
 
  
 
