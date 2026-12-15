@@ -9,7 +9,7 @@ import torch
 from torch.utils.data import Dataset
 from tqdm import tqdm
 
-from config import ASLConfig
+from configuration.config import ASLConfig
 
 
 class ASLCitizenDataset(Dataset):

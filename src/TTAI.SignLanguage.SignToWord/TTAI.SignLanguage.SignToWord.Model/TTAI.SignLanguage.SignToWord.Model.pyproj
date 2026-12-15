@@ -4,7 +4,7 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>321e909d-d81f-4e88-b605-5f519297d6c3</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>verify_landmarks.py</StartupFile>
+    <StartupFile>feature\landmark_visualizer.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
@@ -22,27 +22,32 @@
     <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="config.py" />
-    <Compile Include="dataset.py">
+    <Compile Include="configuration\config.py" />
+    <Compile Include="data\dataset.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="extractor.py" />
-    <Compile Include="model.py">
+    <Compile Include="feature\extractor.py" />
+    <Compile Include="train\model.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="run_cache.py">
+    <Compile Include="feature\run_cache.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="train.py">
+    <Compile Include="train\train.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="verify_landmarks.py" />
-    <Compile Include="visualizer.py">
+    <Compile Include="feature\landmark_visualizer.py" />
+    <Compile Include="feature\feature_visualizer.py">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="__init__.py" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="models\" />
+    <Folder Include="configuration\" />
+    <Folder Include="feature\" />
+    <Folder Include="data\" />
+    <Folder Include="train\" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="models\hand_landmarker.task" />
@@ -52,8 +57,8 @@
   <ItemGroup>
     <Interpreter Include="ttsigntowordpy312\">
       <Id>ttsigntowordpy312</Id>
-      <Version>3.12.15</Version>
-      <Description>ttsigntowordpy312 (CPython 3.12.15 (64-bit))</Description>
+      <Version>3.15.0</Version>
+      <Description>ttsigntowordpy312 (CPython 3.15.0 (64-bit))</Description>
       <InterpreterPath>Scripts\python.exe</InterpreterPath>
       <WindowsInterpreterPath>Scripts\pythonw.exe</WindowsInterpreterPath>
       <PathEnvironmentVariable>PYTHONPATH</PathEnvironmentVariable>

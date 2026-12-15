@@ -5,7 +5,7 @@ parent: Feature Engineering
 nav_order: 2
 ---
 
-# Using Multiple Linux VMs
+# Feature Extraction Using Multiple Linux VMs
 
 This section covers feature extraction using multiple Linux Virtual Machines.
 
@@ -29,7 +29,7 @@ git --version
 sudo apt update && sudo apt install -y git python3-venv python3-pip
 ```
 
-- Clone your repository into a workspace folder (for example, ~/projects):
+- Clone the repository into a workspace folder (for example, ~/projects):
 
 ```bash
 mkdir -p ~/projects && cd ~/projects
@@ -137,6 +137,8 @@ rsync -avh --progress \
   user@vm3:/var/tmp/asl_data/processed_cache/ \
   /var/tmp/asl_data/processed_cache/
   ```
+
+  - Verify all ```.npy`` files are combined in the single directory and use these files to train the model.
 
  
 

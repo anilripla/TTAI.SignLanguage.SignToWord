@@ -15,7 +15,7 @@ os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
 os.environ["NUMEXPR_NUM_THREADS"] = "1"
 
 import argparse
-from config import ASLConfig
+from configuration.config import ASLConfig
 from extractor import KeypointExtractor
 
 

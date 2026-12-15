@@ -110,6 +110,9 @@ wheels/
 # Jupyter / Interactive Prototyping Checkpoints
 .ipynb_checkpoints/
 
+*   **Exclude folders
+/artifacts/
+
 
 ## ============================================================================
 ## 3. AI DATASETS, CACHES & LARGE MODEL ARTIFACTS

@@ -4,7 +4,7 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>0e64010d-f2c7-4164-8c9a-325accd5b315</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>test_visualizer.py</StartupFile>
+    <StartupFile>feature\extractor_test.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
@@ -12,6 +12,8 @@
     <Name>TTAI.SignLanguage.SignToWord.Model.Test</Name>
     <RootNamespace>TTAI.SignLanguage.SignToWord.Model.Test</RootNamespace>
     <InterpreterId>MSBuild|ttsigntowordpy312|D:\dev\aiicentre\project\src\TTAI.SignLanguage.SignToWord\TTAI.SignLanguage.SignToWord.Model\TTAI.SignLanguage.SignToWord.Model.pyproj</InterpreterId>
+    <LaunchProvider>Standard Python launcher</LaunchProvider>
+    <EnableNativeCodeDebugging>False</EnableNativeCodeDebugging>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <DebugSymbols>true</DebugSymbols>
@@ -22,11 +24,12 @@
     <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="feature\landmark_visualizer_test.py" />
     <Compile Include="test_dataset.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="test_extractor.py" />
-    <Compile Include="test_visualizer.py">
+    <Compile Include="feature\extractor_test.py" />
+    <Compile Include="feature\feature_visualizer_test.py">
       <SubType>Code</SubType>
     </Compile>
   </ItemGroup>
@@ -36,6 +39,8 @@
   </ItemGroup>
   <ItemGroup>
     <Folder Include="models\" />
+    <Folder Include="artifacts\" />
+    <Folder Include="feature\" />
   </ItemGroup>
   <ItemGroup>
     <InterpreterReference Include="MSBuild|ttsigntowordpy312|D:\dev\aiicentre\project\src\TTAI.SignLanguage.SignToWord\TTAI.SignLanguage.SignToWord.Model\TTAI.SignLanguage.SignToWord.Model.pyproj" />

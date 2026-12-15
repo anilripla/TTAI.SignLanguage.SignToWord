@@ -1,10 +1,8 @@
-import argparse
 from pathlib import Path
 import cv2
 import numpy as np
 
-from config import ASLConfig, Landmark
-from extractor import KeypointExtractor
+from configuration.config import Landmark
 
 # Hand skeleton edges (indices 0..20 relative to hand start)
 HAND_CONNECTIONS = [
@@ -28,11 +26,10 @@ POSE_CONNECTIONS = [
 ]
 
 
-def check_handedness_consistency(seq: np.ndarray) -> None:
+def check_handedness_consistency(seq: np.ndarray) -> dict[str, bool]:
     """
     Compares extracted LH_WRIST / RH_WRIST against Pose L_WRIST / R_WRIST.
-    Pose anatomical Left/Right is never mirrored by camera orientation, making it
-    a reliable ground-truth anchor to verify your hand label flip.
+    Returns a dictionary indicating whether Left and Right hands are properly aligned.
     """
     pose_lw = seq[:, Landmark.L_WRIST, :2]
     pose_rw = seq[:, Landmark.R_WRIST, :2]
@@ -42,33 +39,37 @@ def check_handedness_consistency(seq: np.ndarray) -> None:
     lh_active = np.any(seq[:, 7:28] != 0.0, axis=(1, 2))
     rh_active = np.any(seq[:, 28:49] != 0.0, axis=(1, 2))
 
-    # Motion energy (frame-to-frame L2 displacement)
-    lh_motion = np.linalg.norm(np.diff(seq[:, 7:28, :2], axis=0), axis=-1).mean()
-    rh_motion = np.linalg.norm(np.diff(seq[:, 28:49, :2], axis=0), axis=-1).mean()
+    lh_motion = np.linalg.norm(np.diff(seq[:, 7:28, :2], axis=0), axis=-1).mean() if len(seq) > 1 else 0.0
+    rh_motion = np.linalg.norm(np.diff(seq[:, 28:49, :2], axis=0), axis=-1).mean() if len(seq) > 1 else 0.0
 
     print("\n=== Landmark & Handedness Diagnostics ===")
-    print(f"Output shape: {seq.shape} (expected: (64, 49, 3))")
+    print(f"Output shape: {seq.shape}")
     print(f"Frames with Left Hand  (7..27)  detected: {lh_active.sum()}/{len(seq)} | Mean motion: {lh_motion:.4f}")
     print(f"Frames with Right Hand (28..48) detected: {rh_active.sum()}/{len(seq)} | Mean motion: {rh_motion:.4f}")
 
-    # Check spatial proximity between Pose wrists and Hand wrists on frames where both exist
+    results = {"left_aligned": True, "right_aligned": True}
+
     both_left = lh_active & np.any(pose_lw != 0.0, axis=-1)
     if np.any(both_left):
         dist_same = np.linalg.norm(hand_lw[both_left] - pose_lw[both_left], axis=-1).mean()
         dist_swap = np.linalg.norm(hand_lw[both_left] - pose_rw[both_left], axis=-1).mean()
-        status = "OK (Aligned)" if dist_same < dist_swap else "WARNING: SWAPPED!"
+        results["left_aligned"] = bool(dist_same < dist_swap)
+        status = "OK (Aligned)" if results["left_aligned"] else "WARNING: SWAPPED!"
         print(f"LH_WRIST -> Pose L_WRIST dist: {dist_same:.4f} vs R_WRIST dist: {dist_swap:.4f} [{status}]")
 
     both_right = rh_active & np.any(pose_rw != 0.0, axis=-1)
     if np.any(both_right):
         dist_same = np.linalg.norm(hand_rw[both_right] - pose_rw[both_right], axis=-1).mean()
         dist_swap = np.linalg.norm(hand_rw[both_right] - pose_lw[both_right], axis=-1).mean()
-        status = "OK (Aligned)" if dist_same < dist_swap else "WARNING: SWAPPED!"
+        results["right_aligned"] = bool(dist_same < dist_swap)
+        status = "OK (Aligned)" if results["right_aligned"] else "WARNING: SWAPPED!"
         print(f"RH_WRIST -> Pose R_WRIST dist: {dist_same:.4f} vs L_WRIST dist: {dist_swap:.4f} [{status}]")
 
+    return results
 
-def render_verification_video(video_path: Path, seq: np.ndarray, out_path: Path) -> None:
-    """Renders resampled 64-frame landmarks onto sampled source frames."""
+
+def render_verification_video(video_path: Path, seq: np.ndarray, out_path: Path, fps: float = 15.0) -> Path:
+    """Renders extracted [0, 1] normalized landmarks onto sampled source frames."""
     cap = cv2.VideoCapture(str(video_path))
     raw_frames = []
     while True:
@@ -81,15 +82,17 @@ def render_verification_video(video_path: Path, seq: np.ndarray, out_path: Path)
     if not raw_frames:
         raise RuntimeError(f"No frames read from {video_path}")
 
-    # Align source frames to the 64 resampled steps
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
     sample_idx = np.linspace(0, len(raw_frames) - 1, len(seq)).astype(int)
     h, w = raw_frames[0].shape[:2]
-    writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (w, h))
+    writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
 
-    def to_px(pt):
+    def to_px(pt: np.ndarray) -> tuple[int, int]:
         return (int(round(pt[0] * w)), int(round(pt[1] * h)))
 
-    def is_valid(pt):
+    def is_valid(pt: np.ndarray) -> bool:
         return pt[0] > 0.0 or pt[1] > 0.0
 
     for step_i, frame_idx in enumerate(sample_idx):
@@ -130,27 +133,4 @@ def render_verification_video(video_path: Path, seq: np.ndarray, out_path: Path)
 
     writer.release()
     print(f"Saved annotated verification video to: {out_path.resolve()}\n")
-
-
-def main():
-    cfg = ASLConfig()
-
-    # Automatically pick the first video in cfg.VIDEO_DIR, or replace with a specific path:
-    # test_video = Path(r"D:\ASL_Citizen\videos\your_video.mp4")
-    videos = sorted(cfg.VIDEO_DIR.glob("*.mp4"))
-    if not videos:
-        raise FileNotFoundError(f"No .mp4 files found in {cfg.VIDEO_DIR}")
-    test_video = videos[0]
-
-    print(f"Testing video: {test_video}")
-    out_video = Path("verify_output.mp4")
-
-    extractor = KeypointExtractor(cfg)
-    seq = extractor.extract_from_video(test_video)
-
-    check_handedness_consistency(seq)
-    render_verification_video(test_video, seq, out_video)
-
-
-if __name__ == "__main__":
-    main()
+    return out_path

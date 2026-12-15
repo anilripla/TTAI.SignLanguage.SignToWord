@@ -8,9 +8,9 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 os.environ["ABSL_MIN_LOG_LEVEL"] = "3"
 os.environ["OPENCV_LOG_LEVEL"] = "ERROR"
 
-from config import ASLConfig, Landmark
-from extractor import KeypointExtractor
-from visualizer import SampleVisualizer
+from configuration.config import ASLConfig, Landmark
+from feature.extractor import KeypointExtractor
+from feature.feature_visualizer import FeatureVisualizer
 
 
 def get_nth_dataset_video(video_dir: Path, n: int = 1) -> Path:
@@ -34,7 +34,12 @@ def get_nth_dataset_video(video_dir: Path, n: int = 1) -> Path:
 def main():
     cfg = ASLConfig()
     extractor = KeypointExtractor(config=cfg)
-    visualizer = SampleVisualizer(config=cfg)
+    visualizer = FeatureVisualizer(config=cfg)
+
+    # Get the artifacts directory relative to the project root
+    project_root = Path(__file__).resolve().parents[1]
+    artifacts_dir = project_root / "artifacts"
+    artifacts_dir.mkdir(parents=True, exist_ok=True) 
 
     # Pick a single video from the dataset
     video_num = 1
@@ -46,7 +51,7 @@ def main():
     print(f"Extracted keypoints shape: {kp.shape}")
 
     # Render and save the contact sheet image
-    output_file = Path(f"visualizer_test_{video_path.stem}.jpg").resolve()
+    output_file = artifacts_dir / f"feature_visualizer_{video_path.stem}.jpg"
     visualizer.visualize_sample_frames(
         video_path=video_path,
         output_image_path=output_file,

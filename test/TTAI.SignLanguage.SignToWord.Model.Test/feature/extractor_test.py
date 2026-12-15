@@ -5,10 +5,10 @@ import tempfile
 from unittest.mock import MagicMock, patch
 import numpy as np
 
-import config as config_mod
-from config import ASLConfig
-import extractor as extractor_mod
-from extractor import KeypointExtractor
+import configuration.config as config_mod
+from configuration.config import ASLConfig
+import feature.extractor as extractor_mod
+from feature.extractor import KeypointExtractor
 
 
 def _create_dummy_models(base_dir: Path) -> Path:

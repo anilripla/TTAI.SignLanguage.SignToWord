@@ -3,7 +3,7 @@ import platform
 from enum import IntEnum
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parents[1]
 
 
 class Landmark(IntEnum):

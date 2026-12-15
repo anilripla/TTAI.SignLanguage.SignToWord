@@ -33,7 +33,7 @@ from mediapipe.tasks.python import vision
 import numpy as np
 import pandas as pd
 
-from config import ASLConfig
+from configuration.config import ASLConfig
 
 # Module-level worker state (initialized once per CPU worker process)
 _WORKER_POSE = None

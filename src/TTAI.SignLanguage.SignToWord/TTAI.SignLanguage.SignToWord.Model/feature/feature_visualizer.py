@@ -4,11 +4,11 @@ from typing import List, Optional, Tuple
 import cv2
 import numpy as np
 
-from config import ASLConfig, Landmark
-from dataset import ASLCitizenDataset
+from configuration.config import ASLConfig, Landmark
+from data.dataset import ASLCitizenDataset
 
 
-class SampleVisualizer:
+class FeatureVisualizer:
     """Visualizes clean landmark circles on the frame with compact, transparent top-left telemetry text."""
 
     # High-contrast, distinct BGR colors so multiple landmarks never clash

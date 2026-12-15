@@ -7,7 +7,7 @@ nav_order: 1
 
 # Feature Engineering
 
-This section covers how to extract features for the dataset to train the model.
+This section covers how to extract features from the dataset to train the model.
 
 # Body and Hand Landmarks
 
