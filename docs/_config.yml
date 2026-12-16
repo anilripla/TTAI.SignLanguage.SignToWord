@@ -1,10 +1,10 @@
-﻿title: "Sign To Text Docs"
+﻿title: "Sign To Word Docs"
 remote_theme: pmarsceill/just-the-docs
 color_scheme: "dark"
 search_enabled: true
 aux_links:
   "Sign To Word Docs on GitHub":
-    - "https://github.com/anilripla/docs"
+    - "https://github.com/anilripla/TTAI.SignLanguage.SignToWord/tree/main/docs"
 callouts:
   information:
     title: Information
