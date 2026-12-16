@@ -20,7 +20,6 @@ Execute ``run_extractor.py`` across multiple VMs to generate the ``.npy`` files 
 ```bash
 ssh user@vm-ip
 python3 --version   # Should be 3.12.x
-git --version
 ```
 
 - Install required packages on Ubuntu/Debian:
@@ -49,11 +48,6 @@ source .venv/bin/activate
 pip install --upgrade pip
 pip install -r src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Model/requirements.txt
 ```
-
-- **Do not close the SSH window** while the progress bar is active, or Linux will terminate the process. (If you ever restart it, your script automatically skips everything already saved in /var/tmp/asl_data/processed_cache and resumes right where it left off)
-
-- I you want to check live disk output, **use a second SSH terminal** if you want to watch the ``.npy`` files populate:
-
 # Download and Save the ASL Citizen DataSet (~42.8 GB)
 
 - Use wget -c (resumable download) directory ``/var/tmp/asl_data``:
@@ -100,6 +94,10 @@ export ASL_DATA_DIR=/var/tmp/asl_data
   --num-shards 3 \
   2>&1 | tee /var/tmp/asl_data/shard_0.log
 ```
+
+- **Do not close the SSH window** while the progress bar is active, or Linux will terminate the process. (If you ever restart it, your script automatically skips everything already saved in /var/tmp/asl_data/processed_cache and resumes right where it left off)
+
+- If you want to check live disk output, **use a second SSH terminal** if you want to watch the ``.npy`` files populate:
 
 - For Shard 1 (VM 2) and Shard 2 (VM 3), use the exact same command with --shard 1 / shard_1.log and --shard 2 / shard_2.log.
 
