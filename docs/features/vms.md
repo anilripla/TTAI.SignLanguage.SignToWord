@@ -9,6 +9,8 @@ nav_order: 2
 
 This section covers feature extraction using multiple Linux Virtual Machines.
 
+![Media Pipe Body Pose](../images/extractor_vms.png)
+
 Execute ``run_extractor.py`` across multiple VMs to generate the ``.npy`` files to train the model.
 
 **Follow these instructions for each VM**
