@@ -26,7 +26,7 @@ git --version
 - Install required packages on Ubuntu/Debian:
 
 ```bash
-sudo apt update && sudo apt install -y git python3-venv python3-pip
+sudo apt update && sudo apt install -y git python3-venv python3-pip unzip libegl1 libgles2 libgl1
 ```
 
 - Clone the repository project into a workspace folder (for example, ~/projects):
@@ -49,6 +49,10 @@ source .venv/bin/activate
 pip install --upgrade pip
 pip install -r src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Model/requirements.txt
 ```
+
+- **Do not close the SSH window** while the progress bar is active, or Linux will terminate the process. (If you ever restart it, your script automatically skips everything already saved in /var/tmp/asl_data/processed_cache and resumes right where it left off)
+
+- I you want to check live disk output, **use a second SSH terminal** if you want to watch the ``.npy`` files populate:
 
 # Download and Save the ASL Citizen DataSet (~42.8 GB)
 
@@ -82,13 +86,16 @@ With `--num-shards 3`, all discovered videos are sorted deterministically into a
 - Execute ``run_extractory.py`` , for Shard 0 (VM 1)
 
 ```bash
+~/projects/TTAI.SignLanguage.SignToWord/.venv/bin/python -c "import cv2, mediapipe as mp; print('cv2:', cv2.__version__, '| mp:', mp.__version__)"
+
 cd ~/projects/TTAI.SignLanguage.SignToWord/src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Model
-source .venv/bin/activate
 
 export ASL_ENV=vm
 export ASL_DATA_DIR=/var/tmp/asl_data
 
-python -u -m extractor.run_extractor \
+~/projects/TTAI.SignLanguage.SignToWord/.venv/bin/python -u -m extractor.run_extractor \
+  --video-dir /var/tmp/asl_data/ASL_Citizen/videos \
+  --splits-dir /var/tmp/asl_data/ASL_Citizen/splits \
   --shard 0 \
   --num-shards 3 \
   2>&1 | tee /var/tmp/asl_data/shard_0.log
@@ -111,8 +118,6 @@ Because each VM writes its shard's output (`--shard 0`, `--shard 1`, or `--shard
 ```bash
 rsync -avP /var/tmp/asl_data/processed_cache/ admin_user@192.168.1.X:/volume1/ASLSharedFolder/processed_cache/
 ```
-
-
 
   - Verify all ```.npy`` files are combined in the single directory and use these files to train the model.
 
