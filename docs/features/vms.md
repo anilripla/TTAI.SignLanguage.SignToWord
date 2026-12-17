@@ -97,6 +97,8 @@ export ASL_DATA_DIR=/var/tmp/asl_data
   2>&1 | tee /var/tmp/asl_data/shard_0.log
 ```
 
+- files will be saved at location ``/var/tmp/asl_data/processed_cache``
+
 - **Do not close the SSH window** while the progress bar is active, or Linux will terminate the process. (If you ever restart it, your script automatically skips everything already saved in /var/tmp/asl_data/processed_cache and resumes right where it left off)
 
 - If you want to check live disk output, **use a second SSH terminal** if you want to watch the ``.npy`` files populate:

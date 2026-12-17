@@ -8,8 +8,8 @@ os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 os.environ["ABSL_MIN_LOG_LEVEL"] = "3"
 os.environ["OPENCV_LOG_LEVEL"] = "ERROR"
 
-from configuration.config import ASLConfig, Landmark
-from feature.extractor import KeypointExtractor
+from configuration.config import SLConfig, Landmark
+from extractor.landmark_extractor import LandmarkExtractor
 from feature.feature_visualizer import FeatureVisualizer
 
 
@@ -32,8 +32,8 @@ def get_nth_dataset_video(video_dir: Path, n: int = 1) -> Path:
 
 
 def main():
-    cfg = ASLConfig()
-    extractor = KeypointExtractor(config=cfg)
+    cfg = SLConfig()
+    extractor = LandmarkExtractor(config=cfg)
     visualizer = FeatureVisualizer(config=cfg)
 
     # Get the artifacts directory relative to the project root

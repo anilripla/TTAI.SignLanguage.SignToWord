@@ -18,13 +18,13 @@ MAIN_PROJECT_DIR = SOLUTION_ROOT / "TTAI.SignLanguage.SignToWord"
 if MAIN_PROJECT_DIR.exists() and str(MAIN_PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(MAIN_PROJECT_DIR))
 
-from configuration.config import ASLConfig
-from extractor.extractor import KeypointExtractor
+from configuration.config import SLConfig
+from extractor.landmark_extractor import LandmarkExtractor
 from extractor.landmark_visualizer import check_handedness_consistency, render_verification_video
 
 def test_landmark_visualizer() -> None:
     """Test entry point discovered by Visual Studio Test Explorer."""
-    cfg = ASLConfig()
+    cfg = SLConfig()
 
     videos = sorted(cfg.VIDEO_DIR.glob("*.mp4"))
     if not videos:
@@ -37,7 +37,7 @@ def test_landmark_visualizer() -> None:
     out_video = artifacts_dir / f"landmark_visualizer_{test_video.stem}.mp4"
 
     print(f"Testing video: {test_video}")
-    extractor = KeypointExtractor(cfg)
+    extractor = LandmarkExtractor(cfg)
     seq = extractor.extract_from_video(test_video)
 
     assert seq.shape[0] > 0, "Extractor returned 0 frames"

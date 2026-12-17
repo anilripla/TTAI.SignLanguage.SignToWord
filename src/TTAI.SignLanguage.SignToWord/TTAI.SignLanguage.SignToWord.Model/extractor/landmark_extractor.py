@@ -33,7 +33,7 @@ from mediapipe.tasks.python import vision
 import numpy as np
 import pandas as pd
 
-from configuration.config import ASLConfig
+from configuration.config import SLConfig
 
 # Module-level worker state (initialized once per CPU worker process)
 _WORKER_POSE = None
@@ -63,7 +63,7 @@ def _mute_cpp_info_logs():
                 os.close(old_stderr)
 
 
-def _create_landmarkers(cfg: ASLConfig) -> tuple[vision.PoseLandmarker, vision.HandLandmarker]:
+def _create_landmarkers(cfg: SLConfig) -> tuple[vision.PoseLandmarker, vision.HandLandmarker]:
     """Creates Pose and Hand VIDEO landmarkers with C++ startup logs suppressed."""
     with _mute_cpp_info_logs():
         pose_options = vision.PoseLandmarkerOptions(
@@ -85,7 +85,7 @@ def _create_landmarkers(cfg: ASLConfig) -> tuple[vision.PoseLandmarker, vision.H
     return pose_lm, hand_lm
 
 
-def _init_worker(cfg: ASLConfig, shard_idx: int):
+def _init_worker(cfg: SLConfig, shard_idx: int):
     """Initializes MediaPipe VIDEO landmarkers once per worker process and registers cleanup."""
     global _WORKER_POSE, _WORKER_HAND, _WORKER_CFG, _WORKER_SHARD_IDX, _VIDEO_COUNTER
     cv2.setNumThreads(0)
@@ -128,7 +128,7 @@ def _extract_frames_with_landmarkers(
     video_path: Path,
     pose_landmarker: vision.PoseLandmarker,
     hand_landmarker: vision.HandLandmarker,
-    cfg: ASLConfig,
+    cfg: SLConfig,
     base_timestamp_ms: int = 0,
 ) -> np.ndarray:
     """Fast VIDEO-mode extraction loop aligned with Mobile LIVE_STREAM inference."""
@@ -253,7 +253,7 @@ def _worker_process_video(video_filename: str) -> tuple[str, bool, str | None]:
             _WORKER_CFG,
             base_timestamp_ms=_VIDEO_COUNTER * 60_000,
         )
-        processed = KeypointExtractor._normalize_and_resample_static(raw_kp, _WORKER_CFG)
+        processed = LandmarkExtractor._normalize_and_resample_static(raw_kp, _WORKER_CFG)
 
         # Shard-scoped atomic write so parallel shards never collide or delete each other's temp files
         with open(tmp_path, "wb") as f:
@@ -269,11 +269,11 @@ def _worker_process_video(video_filename: str) -> tuple[str, bool, str | None]:
         return (video_filename, False, f"{type(exc).__name__}: {exc}")
 
 
-class KeypointExtractor:
+class LandmarkExtractor:
     """Extracts Pose and Hand landmarks using MediaPipe VIDEO mode compatible with Mobile LIVE_STREAM inference."""
 
-    def __init__(self, config: ASLConfig | None = None):
-        self.cfg = config or ASLConfig()
+    def __init__(self, config: SLConfig | None = None):
+        self.cfg = config or SLConfig()
         self._ensure_models_exist()
 
     def _ensure_models_exist(self):
@@ -291,7 +291,7 @@ class KeypointExtractor:
                 )
 
     @staticmethod
-    def _normalize_and_resample_static(raw_kp: np.ndarray, cfg: ASLConfig) -> np.ndarray:
+    def _normalize_and_resample_static(raw_kp: np.ndarray, cfg: SLConfig) -> np.ndarray:
         """
         Resamples variable-length frame sequence (T, 49, 3) to fixed (SEQ_LEN, 49, 3).
         Avoids interpolating valid landmarks with (0, 0, 0) dropout frames to prevent velocity spikes.
@@ -334,7 +334,7 @@ class KeypointExtractor:
             raw_kp = _extract_frames_with_landmarkers(
                 path, pose_lm, hand_lm, self.cfg, base_timestamp_ms=0
             )
-            return KeypointExtractor._normalize_and_resample_static(raw_kp, self.cfg)
+            return LandmarkExtractor._normalize_and_resample_static(raw_kp, self.cfg)
         finally:
             pose_lm.close()
             hand_lm.close()

@@ -129,7 +129,7 @@ def _parse_extract_workers(default_cores: int) -> int:
         return max(1, default_cores)
 
 
-class ASLConfig:
+class SLConfig:
     ENV_PROFILE = _resolve_env_profile()
     DATA_DIR = _get_default_data_dir()
     VIDEO_DIR = Path(os.getenv("ASL_VIDEO_DIR") or DATA_DIR / "videos")
@@ -183,7 +183,7 @@ class ASLConfig:
         splits_dir: str | Path | None = None,
         model_dir: str | Path | None = None,
         workers: int | None = None,
-    ) -> "ASLConfig":
+    ) -> "SLConfig":
         """Creates a configured instance with optional CLI/runtime path overrides."""
         if workers is not None and workers < 1:
             raise ValueError(f"workers must be >= 1, got {workers}")

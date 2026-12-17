@@ -6,13 +6,13 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 
 import configuration.config as config_mod
-from configuration.config import ASLConfig
-import extractor.extractor as extractor_mod
-from extractor.extractor import KeypointExtractor
+from configuration.config import SLConfig
+import extractor.landmark_extractor as extractor_mod
+from extractor.landmark_extractor import LandmarkExtractor
 
 
 def _create_dummy_models(base_dir: Path) -> Path:
-    """Creates non-empty dummy .task files so KeypointExtractor passes model checks."""
+    """Creates non-empty dummy .task files so LandmarkExtractor passes model checks."""
     model_dir = base_dir / "models"
     model_dir.mkdir(parents=True, exist_ok=True)
     for filename in ("pose_landmarker_full.task", "hand_landmarker.task"):
@@ -50,7 +50,7 @@ def test_asl_config_overrides_and_worker_validation(tmp_path: Path):
     }
     with _temp_env(env_overrides):
         data_root = tmp_path / "custom_data"
-        cfg = ASLConfig.from_overrides(data_dir=data_root, workers=3)
+        cfg = SLConfig.from_overrides(data_dir=data_root, workers=3)
 
         assert cfg.DATA_DIR == data_root
         assert cfg.VIDEO_DIR == tmp_path / "env_videos"
@@ -59,13 +59,13 @@ def test_asl_config_overrides_and_worker_validation(tmp_path: Path):
         assert cfg.EXTRACT_WORKERS == 3
         assert cfg.NUM_WORKERS == 2
 
-        cfg_env_workers = ASLConfig.from_overrides(data_dir=data_root)
+        cfg_env_workers = SLConfig.from_overrides(data_dir=data_root)
         assert cfg_env_workers.EXTRACT_WORKERS == 6
 
         for bad_workers in (0, -2):
             raised = False
             try:
-                ASLConfig.from_overrides(workers=bad_workers)
+                SLConfig.from_overrides(workers=bad_workers)
             except ValueError as exc:
                 raised = "workers must be >= 1" in str(exc)
             assert raised, f"Expected ValueError for workers={bad_workers}"
@@ -74,16 +74,16 @@ def test_asl_config_overrides_and_worker_validation(tmp_path: Path):
 def test_dynamic_env_profile():
     with _temp_env({"ASL_ENV": "cloud"}):
         assert config_mod._resolve_env_profile() == "cloud"
-        cfg_cloud = ASLConfig.from_overrides()
+        cfg_cloud = SLConfig.from_overrides()
         assert cfg_cloud.ENV_PROFILE == "cloud"
 
     with _temp_env({"ASL_ENV": "vm"}):
-        cfg_vm = ASLConfig.from_overrides()
+        cfg_vm = SLConfig.from_overrides()
         assert cfg_vm.ENV_PROFILE == "vm"
 
 
 def test_resample_avoids_zero_dropout_interpolation():
-    cfg = ASLConfig()
+    cfg = SLConfig()
     cfg.SEQ_LEN = 5
     cfg.NUM_LANDMARKS = 2
 
@@ -91,7 +91,7 @@ def test_resample_avoids_zero_dropout_interpolation():
     raw[0, 0] = [1.0, 1.0, 1.0]
     raw[1, 0] = [0.0, 0.0, 0.0]
 
-    resampled = KeypointExtractor._normalize_and_resample_static(raw, cfg)
+    resampled = LandmarkExtractor._normalize_and_resample_static(raw, cfg)
     assert resampled.shape == (5, 2, 3)
     assert resampled.dtype == np.float32
 
@@ -122,7 +122,7 @@ def test_shard_scoped_cache_validation_and_stale_fail_log_cleanup(tmp_path: Path
     stale_log = cache_dir / "failed_shard_0.txt"
     stale_log.write_text("v2.mp4\tSomePreviousError\n", encoding="utf-8")
 
-    cfg = ASLConfig.from_overrides(
+    cfg = SLConfig.from_overrides(
         video_dir=video_dir,
         cache_dir=cache_dir,
         splits_dir=splits_dir,
@@ -159,7 +159,7 @@ def test_shard_scoped_cache_validation_and_stale_fail_log_cleanup(tmp_path: Path
         patch.object(extractor_mod, "_init_worker", lambda *args, **kwargs: None),
         contextlib.redirect_stdout(io.StringIO()),
     ):
-        ext = KeypointExtractor(config=cfg)
+        ext = LandmarkExtractor(config=cfg)
         ext.cache_dataset(shard_idx=0, num_shards=2)
 
     assert extracted_calls == ["v2.mp4"]
@@ -176,7 +176,7 @@ def test_negative_frame_count_clamps_stride_to_one(tmp_path: Path, dummy_models:
     video_path = tmp_path / "broken_meta.mp4"
     video_path.write_bytes(b"dummy")
 
-    cfg = ASLConfig.from_overrides(model_dir=dummy_models)
+    cfg = SLConfig.from_overrides(model_dir=dummy_models)
     cfg.SEQ_LEN = 8
     cfg.NUM_LANDMARKS = 49
 

@@ -1,13 +1,23 @@
 import math
 import os
 import platform
+import random
 import time
+
+import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
 # Import your model architecture
-from model import HighAccuracySignNet
+from train.model import SLNeuralNetwork
+
+
+def seed_worker(worker_id: int) -> None:
+    """Seeds Python random and NumPy RNGs uniquely per DataLoader worker."""
+    worker_seed = torch.initial_seed() % 2**32
+    np.random.seed(worker_seed)
+    random.seed(worker_seed)
 
 
 def configure_hardware(device: torch.device, is_preloaded: bool = True) -> dict:
@@ -35,19 +45,21 @@ def get_cosine_schedule_with_warmup(optimizer, warmup_epochs: int, total_epochs:
 
 def compute_topk_accuracy(logits: torch.Tensor, targets: torch.Tensor, topk=(1, 5)):
     """Computes Top-1 and Top-5 correct prediction counts for a batch."""
-    maxk = max(topk)
+    num_classes = logits.size(1)
+    maxk = min(max(topk), num_classes)
     _, pred = logits.topk(maxk, dim=1, largest=True, sorted=True)
     pred = pred.t()
     correct = pred.eq(targets.view(1, -1).expand_as(pred))
 
     results = []
     for k in topk:
-        correct_k = correct[:k].reshape(-1).float().sum(0).item()
+        effective_k = min(k, num_classes)
+        correct_k = correct[:effective_k].reshape(-1).float().sum(0).item()
         results.append(correct_k)
     return results
 
 
-def train_one_epoch(model, loader, criterion, optimizer, scaler, device):
+def train_one_epoch(model, loader, criterion, optimizer, scaler, device, amp_dtype: torch.dtype = torch.float16):
     model.train()  # Enables Dropout, DropPath, and BatchNorm updates
     total_loss = 0.0
     top1_correct = 0.0
@@ -60,7 +72,7 @@ def train_one_epoch(model, loader, criterion, optimizer, scaler, device):
         optimizer.zero_grad(set_to_none=True)
 
         # Enables automatic mixed precision when running on GPU
-        with torch.amp.autocast(device_type=device.type, enabled=(device.type == "cuda")):
+        with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=(device.type == "cuda")):
             logits = model(x)  # (B, num_classes)
             loss = criterion(logits, y)
 
@@ -85,7 +97,7 @@ def train_one_epoch(model, loader, criterion, optimizer, scaler, device):
 
 
 @torch.no_grad()
-def validate(model, loader, criterion, device):
+def validate(model, loader, criterion, device, amp_dtype: torch.dtype = torch.float16):
     model.eval()  # Disables Dropout/DropPath and locks BatchNorm stats
     total_loss = 0.0
     top1_correct = 0.0
@@ -96,7 +108,7 @@ def validate(model, loader, criterion, device):
         x = x.to(device, non_blocking=True)
         y = y.to(device, non_blocking=True)
 
-        with torch.amp.autocast(device_type=device.type, enabled=(device.type == "cuda")):
+        with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=(device.type == "cuda")):
             logits = model(x)
             loss = criterion(logits, y)
 
@@ -146,6 +158,7 @@ def fit(
             pass
 
     use_persistent = hw["num_workers"] > 0
+    worker_init = seed_worker if use_persistent else None
 
     train_loader = DataLoader(
         train_dataset,
@@ -154,6 +167,7 @@ def fit(
         num_workers=hw["num_workers"],
         pin_memory=hw["pin_memory"],
         persistent_workers=use_persistent,
+        worker_init_fn=worker_init,
         drop_last=True,
     )
     val_loader = DataLoader(
@@ -163,7 +177,14 @@ def fit(
         num_workers=hw["num_workers"],
         pin_memory=hw["pin_memory"],
         persistent_workers=use_persistent,
+        worker_init_fn=worker_init,
     )
+
+    if len(train_loader) == 0 or len(val_loader) == 0:
+        raise ValueError(
+            f"Empty DataLoader (train batches: {len(train_loader)}, val batches: {len(val_loader)}). "
+            f"Check CACHE_DIR/splits or reduce batch_size={batch_size}."
+        )
 
     criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
@@ -231,16 +252,15 @@ def fit(
     print(f"\nTraining complete! Best Validation Top-1 Accuracy: {best_val_top1:.2f}%")
     return best_path
 
+
 if __name__ == "__main__":
     import json
-    import random
-    import numpy as np
     import pandas as pd
-    from config import ASLConfig
-    from dataset import ASLCitizenDataset
+    from configuration.config import SLConfig
+    from feature.feature_dataset import FeatureDataset
 
     # Load configuration and lock random seeds for reproducibility
-    cfg = ASLConfig()
+    cfg = SLConfig()
     random.seed(cfg.SEED)
     np.random.seed(cfg.SEED)
     torch.manual_seed(cfg.SEED)
@@ -251,11 +271,13 @@ if __name__ == "__main__":
     train_df = pd.read_csv(cfg.SPLITS_DIR / "train.csv")
     val_df = pd.read_csv(cfg.SPLITS_DIR / "val.csv")
 
-    # Build deterministic label_to_idx mapping from the training split
-    unique_labels = sorted(train_df[cfg.LABEL_COL].dropna().unique().tolist())
+    # Drop rows missing video filenames or labels before building deterministic label_to_idx mapping
+    train_df = train_df.dropna(subset=[cfg.VIDEO_COL, cfg.LABEL_COL]).reset_index(drop=True)
+    unique_labels = sorted(train_df[cfg.LABEL_COL].unique().tolist())
     label_to_idx = {label: idx for idx, label in enumerate(unique_labels)}
 
-    # Ensure validation rows only contain classes seen during training
+    # Ensure validation rows have valid video filenames and only contain classes seen during training
+    val_df = val_df.dropna(subset=[cfg.VIDEO_COL, cfg.LABEL_COL])
     val_df = val_df[val_df[cfg.LABEL_COL].isin(label_to_idx)].reset_index(drop=True)
 
     # Save label_map.json so predict.py and test evaluation use the exact same indices
@@ -264,14 +286,14 @@ if __name__ == "__main__":
         json.dump(label_to_idx, f, indent=2)
 
     # Initialize datasets with in-RAM .npy preloading
-    train_dataset = ASLCitizenDataset(
+    train_dataset = FeatureDataset(
         df=train_df,
         label_to_idx=label_to_idx,
         config=cfg,
         is_train=True,
         preload=True,
     )
-    val_dataset = ASLCitizenDataset(
+    val_dataset = FeatureDataset(
         df=val_df,
         label_to_idx=label_to_idx,
         config=cfg,
@@ -279,8 +301,8 @@ if __name__ == "__main__":
         preload=True,
     )
 
-    # Initialize HighAccuracySignNet using cfg hyperparameters
-    model = HighAccuracySignNet(
+    # Initialize SLNeuralNetwork using cfg hyperparameters
+    model = SLNeuralNetwork(
         in_features=cfg.IN_FEATURES,
         num_classes=len(label_to_idx),
         hidden_dim=cfg.HIDDEN_DIM,

@@ -108,7 +108,7 @@ class MultiHeadAttentionPooling(nn.Module):
         return self.proj(pooled)
 
 
-class HighAccuracySignNet(nn.Module):
+class SLNeuralNetwork(nn.Module):
     def __init__(
         self,
         in_features: int = 567,

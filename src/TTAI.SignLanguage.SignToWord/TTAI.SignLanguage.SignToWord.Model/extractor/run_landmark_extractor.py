@@ -15,8 +15,8 @@ os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
 os.environ["NUMEXPR_NUM_THREADS"] = "1"
 
 import argparse
-from configuration.config import ASLConfig
-from extractor.extractor import KeypointExtractor
+from configuration.config import SLConfig
+from extractor.landmark_extractor import LandmarkExtractor
 
 
 def parse_args():
@@ -45,7 +45,7 @@ def parse_args():
 if __name__ == "__main__":
     args = parse_args()
 
-    cfg = ASLConfig.from_overrides(
+    cfg = SLConfig.from_overrides(
         data_dir=args.data_dir,
         video_dir=args.video_dir,
         cache_dir=args.cache_dir,
@@ -53,7 +53,7 @@ if __name__ == "__main__":
         model_dir=args.model_dir,
         workers=args.workers,
     )
-    extractor = KeypointExtractor(config=cfg)
+    extractor = LandmarkExtractor(config=cfg)
 
     extractor.cache_dataset(
         shard_idx=args.shard_idx,

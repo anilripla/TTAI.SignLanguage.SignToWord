@@ -4,8 +4,8 @@ from typing import List, Optional, Tuple
 import cv2
 import numpy as np
 
-from configuration.config import ASLConfig, Landmark
-from data.dataset import ASLCitizenDataset
+from configuration.config import SLConfig, Landmark
+from feature.feature_dataset import FeatureDataset
 
 
 class FeatureVisualizer:
@@ -25,7 +25,7 @@ class FeatureVisualizer:
         (50, 205, 154),   # Yellow-Green
     ]
 
-    def __init__(self, config: ASLConfig = ASLConfig()):
+    def __init__(self, config: SLConfig = SLConfig()):
         self.cfg = config
 
     def _get_landmark_color(self, lm_idx: int) -> Tuple[int, int, int]:
@@ -34,7 +34,7 @@ class FeatureVisualizer:
         return self.DISTINCT_PALETTE[palette_idx]
 
     def compute_motion(self, kp_seq: np.ndarray):
-        """Uses ASLCitizenDataset.compute_features to compute normalized position, velocity, and acceleration."""
+        """Uses FeatureDataset.compute_features to compute position, velocity, and acceleration."""
         T = kp_seq.shape[0]
         if T != self.cfg.SEQ_LEN:
             indices = np.linspace(0, T - 1, self.cfg.SEQ_LEN).astype(int)
@@ -42,13 +42,13 @@ class FeatureVisualizer:
         else:
             seq_kp = kp_seq
 
-        features = ASLCitizenDataset.compute_features(seq_kp, self.cfg)  # (SEQ_LEN, 567)
+        features = FeatureDataset.compute_features(seq_kp, self.cfg)  # (SEQ_LEN, 567)
         global_size = self.cfg.NUM_LANDMARKS * 3 * 3
         global_block = features[:, :global_size].reshape(self.cfg.SEQ_LEN, self.cfg.NUM_LANDMARKS, 3, 3)
 
-        pos = global_block[..., 0]  # (SEQ_LEN, 49, 3) -> Nose-centered, shoulder-scaled
-        vel = global_block[..., 1]  # (SEQ_LEN, 49, 3) -> Spike-masked velocity
-        acc = global_block[..., 2]  # (SEQ_LEN, 49, 3) -> Spike-masked acceleration
+        pos = global_block[:, :, 0, :]  # (SEQ_LEN, 49, 3) -> Global [0, 1] position
+        vel = global_block[:, :, 1, :]  # (SEQ_LEN, 49, 3) -> Spike-masked velocity
+        acc = global_block[:, :, 2, :]  # (SEQ_LEN, 49, 3) -> Spike-masked acceleration
         return pos, vel, acc
 
     def _put_outlined_text(
@@ -142,7 +142,7 @@ class FeatureVisualizer:
                     cv2.circle(frame, (cx, cy), 7, (0, 0, 0), 2)
                     cv2.circle(frame, (cx, cy), 5, color, -1)
 
-                # Use nose-normalized coordinates for the top-left telemetry HUD
+                # Use global feature coordinates for the top-left telemetry HUD
                 nx, ny, nz = pos[seq_idx, lm_idx]
                 vx, vy, vz = vel[seq_idx, lm_idx]
                 ax, ay, az = acc[seq_idx, lm_idx]

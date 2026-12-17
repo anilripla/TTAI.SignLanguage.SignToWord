@@ -23,14 +23,17 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="configuration\config.py" />
-    <Compile Include="feature\dataset.py">
+    <Compile Include="extractor\__init__.py" />
+    <Compile Include="feature\feature_dataset.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="extractor\extractor.py" />
+    <Compile Include="extractor\landmark_extractor.py" />
+    <Compile Include="feature\__init__.py" />
+    <Compile Include="train\export_model.py" />
     <Compile Include="train\model.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="extractor\run_extractor.py">
+    <Compile Include="extractor\run_landmark_extractor.py">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="train\train.py">
@@ -40,7 +43,8 @@
     <Compile Include="feature\feature_visualizer.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="__init__.py" />
+    <Compile Include="configuration\__init__.py" />
+    <Compile Include="train\__init__.py" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="models\" />
