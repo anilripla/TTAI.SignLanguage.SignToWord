@@ -7,21 +7,23 @@ nav_order: 1
 
 # Training Your Sign Language Model on Google Colab (GitHub Workflow)
 
-This guide walks through uploading your preprocessed `.npy` keypoint cache to Google Drive, cloning your GitHub repository directly into Google Colab, and running `train.py` from your deep-seated model folder with automatic checkpointing.
+This guide walks through uploading preprocessed `.npy` landmark cache to Google Drive, cloning the ``TTSignToWord`` GitHub repository directly into Google Colab, and running `train.py` from the model folder with automatic checkpointing.
 
 ---
 
-## Step 1: Prepare & Upload Your Dataset Cache
+## Step 1: Prepare & Upload the Dataset Cache
 
-Because `train.py` trains directly on your extracted landmark arrays, you **do not** need to upload raw `.mp4` videos or MediaPipe `.task` files.
+Because `train.py` trains directly on extracted landmark arrays, you **do not** need to upload raw `.mp4` videos or MediaPipe `.task` files.
 
-### 1. Zip Your Preprocessed Dataset
-On your local PC (inside `D:\ASL_Citizen` or your `DATA_DIR`), select only these two folders and compress them into a single file named **`asl_data.zip`**:
+### 1. Zip Preprocessed Dataset
+On a local PC (inside `D:\ASL_Citizen` or your `DATA_DIR`), select only these two folders and compress them into a single file named **`asl_data.zip`**:
 * `processed_cache/` (contains all `{video_stem}.npy` files)
 * `splits/` (contains `train.csv` and `val.csv`)
 
+Make sure asl_data.zip doesn't contain a top-level ``asl_data/`` folder inside it. If it does, unzipping it into /content/asl_data will create a nested ``/content/asl_data/asl_data/`` directory. Also check for additional ``processed_cache/`` and ``splits/`` folders to prevent nested folders.
+
 ### 2. Upload `asl_data.zip` to Google Drive
-1. Open [Google Drive](https://google.com).
+1. Open [Google Drive](https://workspace.google.com/products/drive/).
 2. Create a folder named **`ASL_Training`**.
 3. Upload **`asl_data.zip`** into `MyDrive/ASL_Training/`.
 
@@ -29,7 +31,7 @@ On your local PC (inside `D:\ASL_Citizen` or your `DATA_DIR`), select only these
 
 ## Step 2: Configure Your Google Colab GPU Runtime
 
-1. Open [Google Colab](https://google.com) and click **New notebook**.
+1. Open [Google Colab](https://colab.research.google.com/) and click **New notebook**.
 2. In the top menu, go to **Runtime → Change runtime type**.
 3. Under **Hardware accelerator**, select **T4 GPU** (or **L4 / A100 GPU** if available).
 4. Click **Save**, then click **Connect** in the top-right corner.
@@ -62,10 +64,9 @@ mkdir -p /content/drive/MyDrive/ASL_Training/checkpoints
 # 1. Extract dataset cache & splits to fast local disk
 unzip -q /content/drive/MyDrive/ASL_Training/asl_data.zip -d /content/asl_data
 
-# 2. Shallow-clone your public GitHub repository 
-
+# 2. Shallow-clone your public GitHub repository into /content/repo
 rm -rf /content/repo
-git clone --depth 1 https://github.com/anilripla/TTAI.SignLanguage.SignToWord
+git clone --depth 1 https://github.com/anilripla/TTAI.SignLanguage.SignToWord /content/repo
 
 echo "Dataset extraction and repository clone complete!"
 ```
@@ -104,9 +105,8 @@ print(f"PYTHONPATH         = {os.environ['PYTHONPATH']}")
 
 ### Cell 4: Start (or Resume) Training
 ```bash
-%%bash
-cd /content/repo/src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Model
-python -u -m train.train
+%cd /content/repo/src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Model
+!PYTHONUNBUFFERED=1 python -u -m train.train
 ```
 *(The `-u` flag forces unbuffered console output so every epoch prints live in Colab as it finishes.)*
 

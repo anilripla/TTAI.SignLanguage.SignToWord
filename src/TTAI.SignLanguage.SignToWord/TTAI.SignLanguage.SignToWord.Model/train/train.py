@@ -24,14 +24,17 @@ def seed_worker(worker_id: int) -> None:
 
 
 def configure_hardware(device: torch.device, is_preloaded: bool = True) -> dict:
+    is_windows = platform.system() == "Windows"
+
     if device.type == "cuda":
-        # When preloaded in RAM, num_workers=0 avoids duplicating RAM across worker processes
-        workers = 0 if is_preloaded else 2
+        # On GPU, fork() shares read-only preloaded RAM via copy-on-write;
+        # on Windows (spawn), keep workers=0 when preloaded to avoid duplicating RAM.
+        workers = 0 if (is_preloaded and is_windows) else 2
         return {"num_workers": workers, "pin_memory": True}
 
     physical_cores = max(1, (os.cpu_count() or 4) // 2)
     torch.set_num_threads(physical_cores)
-    workers = 0 if (is_preloaded or platform.system() == "Windows") else 2
+    workers = 0 if (is_preloaded or is_windows) else 2
     return {"num_workers": workers, "pin_memory": False}
 
 
@@ -164,6 +167,7 @@ def fit(
 
     use_persistent = hw["num_workers"] > 0
     worker_init = seed_worker if use_persistent else None
+    loader_kwargs = {"prefetch_factor": 2} if use_persistent else {}
 
     train_loader = DataLoader(
         train_dataset,
@@ -174,6 +178,7 @@ def fit(
         persistent_workers=use_persistent,
         worker_init_fn=worker_init,
         drop_last=True,
+        **loader_kwargs,
     )
     val_loader = DataLoader(
         val_dataset,
@@ -183,6 +188,7 @@ def fit(
         pin_memory=hw["pin_memory"],
         persistent_workers=use_persistent,
         worker_init_fn=worker_init,
+        **loader_kwargs,
     )
 
     if len(train_loader) == 0 or len(val_loader) == 0:
