@@ -99,7 +99,7 @@ You should follow the instructions in the following links to extract landmarks f
 
 # Feature Engineering
 
-Once the pose and hand landmarks are identified in (64,49,3) tensors (64 video frames x 49 hand and pose land marks x 3 spatial coordinates (x,y,z)) , each tensor is saved as a ``.npy`` file. 
+Once the pose and hand landmarks are identified in (64, 49, 3) tensors (64 video frames x 49 hand and pose land marks x 3 spatial coordinates (x,y,z)) , each tensor is saved as a ``.npy`` file. 
 
 ## ``feature_dataset.py``
 

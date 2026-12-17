@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import platform
@@ -5,11 +6,13 @@ import random
 import time
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-# Import your model architecture
+from configuration.config import SLConfig
+from feature.feature_dataset import FeatureDataset
 from train.model import SLNeuralNetwork
 
 
@@ -22,13 +25,13 @@ def seed_worker(worker_id: int) -> None:
 
 def configure_hardware(device: torch.device, is_preloaded: bool = True) -> dict:
     if device.type == "cuda":
-        # When preloaded in RAM on Windows, num_workers=0 avoids tripling RAM via spawn
-        workers = 0 if (is_preloaded and platform.system() == "Windows") else 2
+        # When preloaded in RAM, num_workers=0 avoids duplicating RAM across worker processes
+        workers = 0 if is_preloaded else 2
         return {"num_workers": workers, "pin_memory": True}
 
     physical_cores = max(1, (os.cpu_count() or 4) // 2)
     torch.set_num_threads(physical_cores)
-    workers = 0 if platform.system() == "Windows" else 2
+    workers = 0 if (is_preloaded or platform.system() == "Windows") else 2
     return {"num_workers": workers, "pin_memory": False}
 
 
@@ -60,7 +63,7 @@ def compute_topk_accuracy(logits: torch.Tensor, targets: torch.Tensor, topk=(1, 
 
 
 def train_one_epoch(model, loader, criterion, optimizer, scaler, device, amp_dtype: torch.dtype = torch.float16):
-    model.train()  # Enables Dropout, DropPath, and BatchNorm updates
+    model.train()
     total_loss = 0.0
     top1_correct = 0.0
     top5_correct = 0.0
@@ -71,9 +74,8 @@ def train_one_epoch(model, loader, criterion, optimizer, scaler, device, amp_dty
         y = y.to(device, non_blocking=True)
         optimizer.zero_grad(set_to_none=True)
 
-        # Enables automatic mixed precision when running on GPU
         with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=(device.type == "cuda")):
-            logits = model(x)  # (B, num_classes)
+            logits = model(x)
             loss = criterion(logits, y)
 
         scaler.scale(loss).backward()
@@ -98,7 +100,7 @@ def train_one_epoch(model, loader, criterion, optimizer, scaler, device, amp_dty
 
 @torch.no_grad()
 def validate(model, loader, criterion, device, amp_dtype: torch.dtype = torch.float16):
-    model.eval()  # Disables Dropout/DropPath and locks BatchNorm stats
+    model.eval()
     total_loss = 0.0
     top1_correct = 0.0
     top5_correct = 0.0
@@ -151,11 +153,14 @@ def fit(
     model.to(device)
 
     raw_model = model
+    # Only compile on Ampere+ GPUs (compute capability >= 8.0); skips slow compile overhead on T4
     if device.type == "cuda" and platform.system() != "Windows":
-        try:
-            model = torch.compile(model)
-        except Exception:
-            pass
+        major, _ = torch.cuda.get_device_capability(device)
+        if major >= 8:
+            try:
+                model = torch.compile(model)
+            except Exception:
+                pass
 
     use_persistent = hw["num_workers"] > 0
     worker_init = seed_worker if use_persistent else None
@@ -196,9 +201,11 @@ def fit(
     best_path = os.path.join(checkpoint_dir, "best_sign_model.pth")
     last_path = os.path.join(checkpoint_dir, "last_sign_model.pth")
 
-    if resume_path and os.path.isfile(resume_path):
-        print(f"Resuming training from checkpoint: {resume_path}")
-        ckpt = torch.load(resume_path, map_location=device)
+    # Auto-resume from last_sign_model.pth if resume_path is not explicitly set
+    effective_resume = resume_path or (last_path if os.path.isfile(last_path) else None)
+    if effective_resume and os.path.isfile(effective_resume):
+        print(f"Resuming training from checkpoint: {effective_resume}")
+        ckpt = torch.load(effective_resume, map_location=device, weights_only=False)
         raw_model.load_state_dict(ckpt["model_state_dict"])
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         scheduler.load_state_dict(ckpt["scheduler_state_dict"])
@@ -208,9 +215,10 @@ def fit(
         best_val_top1 = ckpt.get("best_val_top1", 0.0)
         print(f"  --> Resumed at Epoch {start_epoch} (Best Val Top-1 so far: {best_val_top1:.2f}%)")
 
+    gpu_name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
     print(
-        f"Device: {device} | AMP: {amp_dtype if device.type == 'cuda' else 'off'} | "
-        f"Threads: {torch.get_num_threads()} | Workers: {hw['num_workers']} | "
+        f"Device: {device} ({gpu_name}) | AMP: {amp_dtype if device.type == 'cuda' else 'off'} | "
+        f"Workers: {hw['num_workers']} | Batch: {batch_size} | "
         f"Train: {len(train_dataset)} | Val: {len(val_dataset)}"
     )
 
@@ -254,12 +262,6 @@ def fit(
 
 
 if __name__ == "__main__":
-    import json
-    import pandas as pd
-    from configuration.config import SLConfig
-    from feature.feature_dataset import FeatureDataset
-
-    # Load configuration and lock random seeds for reproducibility
     cfg = SLConfig()
     random.seed(cfg.SEED)
     np.random.seed(cfg.SEED)
@@ -267,25 +269,24 @@ if __name__ == "__main__":
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(cfg.SEED)
 
-    # Load ASL Citizen split CSVs from cfg.SPLITS_DIR
+    checkpoint_dir = os.getenv("ASL_CHECKPOINT_DIR", "checkpoints")
+    os.makedirs(checkpoint_dir, exist_ok=True)
+
     train_df = pd.read_csv(cfg.SPLITS_DIR / "train.csv")
     val_df = pd.read_csv(cfg.SPLITS_DIR / "val.csv")
 
-    # Drop rows missing video filenames or labels before building deterministic label_to_idx mapping
     train_df = train_df.dropna(subset=[cfg.VIDEO_COL, cfg.LABEL_COL]).reset_index(drop=True)
+    train_df[cfg.LABEL_COL] = train_df[cfg.LABEL_COL].astype(str).str.strip()
     unique_labels = sorted(train_df[cfg.LABEL_COL].unique().tolist())
     label_to_idx = {label: idx for idx, label in enumerate(unique_labels)}
 
-    # Ensure validation rows have valid video filenames and only contain classes seen during training
-    val_df = val_df.dropna(subset=[cfg.VIDEO_COL, cfg.LABEL_COL])
+    val_df = val_df.dropna(subset=[cfg.VIDEO_COL, cfg.LABEL_COL]).copy()
+    val_df[cfg.LABEL_COL] = val_df[cfg.LABEL_COL].astype(str).str.strip()
     val_df = val_df[val_df[cfg.LABEL_COL].isin(label_to_idx)].reset_index(drop=True)
 
-    # Save label_map.json so predict.py and test evaluation use the exact same indices
-    os.makedirs("checkpoints", exist_ok=True)
-    with open(os.path.join("checkpoints", "label_map.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(checkpoint_dir, "label_map.json"), "w", encoding="utf-8") as f:
         json.dump(label_to_idx, f, indent=2)
 
-    # Initialize datasets with in-RAM .npy preloading
     train_dataset = FeatureDataset(
         df=train_df,
         label_to_idx=label_to_idx,
@@ -301,7 +302,6 @@ if __name__ == "__main__":
         preload=True,
     )
 
-    # Initialize SLNeuralNetwork using cfg hyperparameters
     model = SLNeuralNetwork(
         in_features=cfg.IN_FEATURES,
         num_classes=len(label_to_idx),
@@ -309,15 +309,16 @@ if __name__ == "__main__":
         dropout=0.2,
     )
 
-    # Train and save checkpoints
+    # Use larger batch size automatically when a CUDA GPU is available
+    batch_size = 128 if torch.cuda.is_available() else cfg.BATCH_SIZE
+
     fit(
         model=model,
         train_dataset=train_dataset,
         val_dataset=val_dataset,
         epochs=cfg.EPOCHS,
-        batch_size=cfg.BATCH_SIZE,
+        batch_size=batch_size,
         lr=cfg.LR,
         weight_decay=cfg.WEIGHT_DECAY,
-        checkpoint_dir="checkpoints",
-        resume_path=None,  # Change to "checkpoints/last_sign_model.pth" to resume
+        checkpoint_dir=checkpoint_dir,
     )
