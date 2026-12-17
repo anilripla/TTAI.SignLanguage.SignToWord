@@ -5,60 +5,33 @@ parent: Train
 nav_order: 1
 ---
 
-# Training Your Sign Language Model on Google Colab
+# Training Your Sign Language Model on Google Colab (GitHub Workflow)
 
-This guide walks through uploading your preprocessed `.npy` landmark cache to Google Drive, configuring a free GPU runtime in Google Colab, and running `train.py` with automatic checkpointing so your progress is never lost if a session disconnects.
+This guide walks through uploading your preprocessed `.npy` keypoint cache to Google Drive, cloning your GitHub repository directly into Google Colab, and running `train.py` from your deep-seated model folder with automatic checkpointing.
 
 ---
 
-## Step 1: Prepare Your Files Locally
+## Step 1: Prepare & Upload Your Dataset Cache
 
 Because `train.py` trains directly on your extracted landmark arrays, you **do not** need to upload raw `.mp4` videos or MediaPipe `.task` files.
 
 ### 1. Zip Your Preprocessed Dataset
-
 On your local PC (inside `D:\ASL_Citizen` or your `DATA_DIR`), select only these two folders and compress them into a single file named **`asl_data.zip`**:
-
 * `processed_cache/` (contains all `{video_stem}.npy` files)
-
 * `splits/` (contains `train.csv` and `val.csv`)
 
-### 2. Zip Your Python Project
-
-Compress your code folders into a single file named **`asl_project.zip`** keeping this exact directory structure:
-
-```text
-asl_project/
-├── configuration/
-│   ├── __init__.py      # (empty file)
-│   └── config.py
-├── feature/
-│   ├── __init__.py      # (empty file)
-│   └── feature_dataset.py
-└── train/
-    ├── __init__.py      # (empty file)
-    ├── model.py
-    └── train.py
-```
-
-### 3. Upload Both ZIPs to Google Drive
-
+### 2. Upload `asl_data.zip` to Google Drive
 1. Open [Google Drive](https://google.com).
-
 2. Create a folder named **`ASL_Training`**.
-
-3. Upload **`asl_data.zip`** and **`asl_project.zip`** into `MyDrive/ASL_Training/`.
+3. Upload **`asl_data.zip`** into `MyDrive/ASL_Training/`.
 
 ---
 
 ## Step 2: Configure Your Google Colab GPU Runtime
 
 1. Open [Google Colab](https://google.com) and click **New notebook**.
-
 2. In the top menu, go to **Runtime → Change runtime type**.
-
-3. Under **Hardware accelerator**, select **T4 GPU** (or **L4 / A100 GPU** if you have Colab Pro).
-
+3. Under **Hardware accelerator**, select **T4 GPU** (or **L4 / A100 GPU** if available).
 4. Click **Save**, then click **Connect** in the top-right corner.
 
 ---
@@ -78,77 +51,76 @@ assert torch.cuda.is_available(), "GPU not detected! Go to Runtime -> Change run
 print(f"Connected GPU: {torch.cuda.get_device_name(0)}")
 ```
 
-### Cell 2: Extract Code & Dataset to Colab's Local SSD
+### Cell 2: Extract Dataset to Local SSD & Clone GitHub Repo
 > **Why unzip to `/content/`?** Reading thousands of `.npy` files directly from Google Drive is throttled over the network. Extracting them to Colab's local NVMe disk (`/content/asl_data`) lets `FeatureDataset` preload everything into RAM in seconds.
 
 ```bash
 %%bash
 mkdir -p /content/asl_data
-mkdir -p /content/asl_project
 mkdir -p /content/drive/MyDrive/ASL_Training/checkpoints
 
-# Extract dataset cache & splits to fast local disk
+# 1. Extract dataset cache & splits to fast local disk
 unzip -q /content/drive/MyDrive/ASL_Training/asl_data.zip -d /content/asl_data
 
-# Extract Python project code
-unzip -q /content/drive/MyDrive/ASL_Training/asl_project.zip -d /content/asl_project
+# 2. Shallow-clone your public GitHub repository 
 
-echo "Extraction complete!"
-ls -lh /content/asl_data
+rm -rf /content/repo
+git clone --depth 1 https://github.com/anilripla/TTAI.SignLanguage.SignToWord
+
+echo "Dataset extraction and repository clone complete!"
 ```
 
-### Cell 3: Verify Folder Paths
-Run a quick check to confirm `processed_cache`, `splits`, and your Python modules landed in the expected paths (in case your ZIP created an extra nested folder):
+### Cell 3: Configure Paths & `PYTHONPATH` for the Deep Model Folder
+This verifies that your dataset and `TTAI.SignLanguage.SignToWord.Model` directory exist and sets the environment variables expected by `config.py` and `train.py`:
 
 ```python
 import os
 from pathlib import Path
 
-# Auto-detect if zip extracted into a nested folder
+# Auto-detect if asl_data.zip extracted into a nested folder
 data_root = Path("/content/asl_data")
 if not (data_root / "processed_cache").exists():
     nested = [p for p in data_root.iterdir() if p.is_dir()]
     if nested:
         data_root = nested[0]
 
-proj_root = Path("/content/asl_project")
-if not (proj_root / "train").exists():
-    nested = [p for p in proj_root.iterdir() if p.is_dir()]
-    if nested:
-        proj_root = nested[0]
+# Deep-seated Python model directory inside the cloned repository
+model_proj_root = Path(
+    "/content/repo/src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Model"
+)
 
 assert (data_root / "processed_cache").exists(), f"Missing processed_cache in {data_root}"
 assert (data_root / "splits" / "train.csv").exists(), f"Missing splits/train.csv in {data_root}"
-assert (proj_root / "train" / "train.py").exists(), f"Missing train/train.py in {proj_root}"
+assert (model_proj_root / "train" / "train.py").exists(), f"Missing train/train.py in {model_proj_root}"
 
 os.environ["ASL_DATA_DIR"] = str(data_root)
 os.environ["ASL_CHECKPOINT_DIR"] = "/content/drive/MyDrive/ASL_Training/checkpoints"
+os.environ["PYTHONPATH"] = str(model_proj_root)
 
 print(f"ASL_DATA_DIR       = {os.environ['ASL_DATA_DIR']}")
 print(f"ASL_CHECKPOINT_DIR = {os.environ['ASL_CHECKPOINT_DIR']}")
-print(f"Project Root       = {proj_root}")
+print(f"PYTHONPATH         = {os.environ['PYTHONPATH']}")
 ```
 
 ### Cell 4: Start (or Resume) Training
 ```bash
 %%bash
-cd /content/asl_project
-# If asl_project.zip had an inner folder, cd into it automatically:
-[ -d "asl_project/train" ] && cd asl_project
-
-python -m train.train
+cd /content/repo/src/TTAI.SignLanguage.SignToWord/TTAI.SignLanguage.SignToWord.Model
+python -u -m train.train
 ```
+*(The `-u` flag forces unbuffered console output so every epoch prints live in Colab as it finishes.)*
 
 ---
 
-## Step 4: Handling Colab Disconnects & Downloading Your Model
+## Step 4: Pulling Code Updates, Handling Disconnects & Outputs
 
-* **If Colab disconnects mid-training:** Simply reconnect the GPU runtime, re-run **Cells 1, 2, 3, and 4**. Because `ASL_CHECKPOINT_DIR` points to Google Drive, `train.py` will automatically detect `last_sign_model.pth` and resume at the exact epoch where it stopped.
-
-* **When training finishes:** Your trained weights and class mapping are already saved safely in Google Drive under `MyDrive/ASL_Training/checkpoints/`:
-
-  * **`best_sign_model.pth`** — Model checkpoint with the highest validation Top-1 accuracy (use this for inference and ONNX/TorchScript export).
-
+* **Pulling new commits from GitHub:** If you push code changes while your Colab runtime is still active, you do not need to re-extract `asl_data.zip`. Just run:
+  ```bash
+  !git -C /content/repo pull
+  ```
+  and re-run **Cell 4**.
+* **If Colab disconnects mid-training:** Reconnect the GPU runtime and re-run **Cells 1, 2, 3, and 4**. Because `ASL_CHECKPOINT_DIR` points to Google Drive, `train.py` automatically detects `last_sign_model.pth` and resumes at the exact epoch where it stopped.
+* **When training finishes:** Your outputs are saved directly in Google Drive under `MyDrive/ASL_Training/checkpoints/`:
+  * **`best_sign_model.pth`** — Model weights with the highest validation Top-1 accuracy (use this for test evaluation and ONNX/TorchScript mobile export).
   * **`last_sign_model.pth`** — Final epoch checkpoint.
-  
   * **`label_map.json`** — Gloss-to-index dictionary needed to decode predictions.
