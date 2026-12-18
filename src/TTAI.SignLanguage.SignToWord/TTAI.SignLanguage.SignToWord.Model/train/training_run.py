@@ -49,7 +49,7 @@ def configure_hardware(device: torch.device, is_preloaded: bool = True) -> dict:
     is_windows = platform.system() == "Windows"
 
     if device.type == "cuda":
-        workers = 0 if (is_preloaded and is_windows) else 2
+        workers = 0 if (is_preloaded or is_windows) else 2
         return {"num_workers": workers, "pin_memory": True}
 
     physical_cores = max(1, (os.cpu_count() or 4) // 2)

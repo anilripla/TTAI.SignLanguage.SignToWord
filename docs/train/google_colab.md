@@ -22,7 +22,7 @@ On a local PC (inside `D:\ASL_Citizen` or your `DATA_DIR`), select only these tw
 * `processed_cache/` (contains all `{video_stem}.npy` files)
 * `splits/` (contains `train.csv` and `val.csv`)
 
-Make sure asl_data.zip doesn't contain a top-level ``asl_data/`` folder inside it. If it does, unzipping it into /content/asl_data will create a nested ``/content/asl_data/asl_data/`` directory. Also check for additional ``processed_cache/`` and ``splits/`` folders to prevent nested folders.
+Make sure ``asl_data.zip`` doesn't contain a top-level ``asl_data/`` folder inside it. If it does, unzipping it into ``/content/asl_data`` will create a nested ``/content/asl_data/asl_data/`` directory. Also check for additional ``processed_cache/`` and ``splits/`` folders to prevent nested folders.
 
 ### 2. Upload `asl_data.zip` to Google Drive
 1. Open [Google Drive](https://workspace.google.com/products/drive/).

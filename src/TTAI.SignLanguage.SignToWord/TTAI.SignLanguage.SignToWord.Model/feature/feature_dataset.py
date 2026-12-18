@@ -266,3 +266,18 @@ class FeatureDataset(Dataset):
         bone_features = np.concatenate([lh_bones, rh_bones], axis=1).reshape(T, -1)
         return np.concatenate([global_features, local_hand_features, bone_features], axis=-1)
 
+    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
+        cache_path, label = self.samples[idx]
+
+        if self.preload:
+            # .copy() ensures training augmentations never modify the cached RAM array
+            kp = self._ram_cache[cache_path].copy()
+        else:
+            kp = np.load(cache_path, allow_pickle=False).astype(np.float32)
+
+        if self.is_train:
+            kp = self._augment(kp)
+
+        features = self.compute_features(kp, self.cfg)
+        return torch.from_numpy(features), torch.tensor(label, dtype=torch.long)
+
