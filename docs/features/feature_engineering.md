@@ -49,13 +49,11 @@ The MediaPipe Hand Landmarker detects 21 landmarks per hand alongside a handedne
 
 ![Media Pipe Body Pose](../images/hand_landmarks.png)
 
-## Positions
+## Body-Relative Positions
 
-Normalized position transforms raw camera-frame landmark coordinates (x, y, z) into a body-relative coordinate system so a sign looks identical regardless of where the signer stands or how close they are to the camera.
+Feature engineering centers valid landmarks on the nose (index 0) in each frame. If the nose is missing, it uses that frame's shoulder midpoint when both shoulders are available; frames without either anchor use the median valid anchor for that clip. This reduces sensitivity to where the signer appears in the image while retaining each hand's position relative to the body.
 
-Using the nose (index 0) as the translation origin anchors every landmark directly to the signer's head—the primary spatial reference point in sign language.
-
-Shoulder scaling divides centered landmark coordinates by the distance between the left and right shoulders (index 1 and index 2) so every signer's body proportions and camera distance normalize to a consistent unit scale.
+Coordinates are divided by the clip's median 3D distance between the left and right shoulders (indices 1 and 2), reducing scale variation from camera distance and signer size. If no valid shoulder pairs are available, the scale defaults to 1.0; if no nose or shoulder anchor is available, the original coordinates are retained. Missing landmarks remain zero. Training and release inference apply this transformation inside feature computation, after training augmentation and before velocity/acceleration features are calculated.
 
 # landmark_extractor.py
 
@@ -129,7 +127,7 @@ During training, landmark features as augmented to prevent over-fitting (memoriz
 
 ### Tensor Transformation
 
-The ``compute_features`` function transforms raw (T, 49, 3) landmark coordinates into the (64, 567) feature matrix expected by ``SLNeuralNetwork``. It computes velocity (vel) and  acceleration (acc) and concatenate into shape (64, 441) (64 frame x 441 enhanced features)
+The ``compute_features`` function centers and scales raw (T, 49, 3) landmarks relative to the body, then transforms them into the (64, 567) feature matrix expected by ``SLNeuralNetwork``. It computes velocity (vel) and acceleration (acc) from the normalized positions, concatenating position, velocity, and acceleration into 441 features per frame.
 
 #### Position, Velocity and Acceleration
 

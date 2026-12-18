@@ -4,7 +4,7 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>321e909d-d81f-4e88-b605-5f519297d6c3</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>extractor\landmark_visualizer.py</StartupFile>
+    <StartupFile>train\export_model.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
@@ -22,6 +22,7 @@
     <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="release\model.py" />
     <Compile Include="configuration\config.py" />
     <Compile Include="extractor\__init__.py" />
     <Compile Include="feature\feature_dataset.py">
@@ -29,6 +30,8 @@
     </Compile>
     <Compile Include="extractor\landmark_extractor.py" />
     <Compile Include="feature\__init__.py" />
+    <Compile Include="release\predict.py" />
+    <Compile Include="prediction\__init__.py" />
     <Compile Include="train\export_model.py" />
     <Compile Include="train\model.py">
       <SubType>Code</SubType>
@@ -36,7 +39,7 @@
     <Compile Include="extractor\run_landmark_extractor.py">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="train\train.py">
+    <Compile Include="train\training_run.py">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="extractor\landmark_visualizer.py" />
@@ -51,11 +54,17 @@
     <Folder Include="configuration\" />
     <Folder Include="extractor\" />
     <Folder Include="feature\" />
+    <Folder Include="release\" />
+    <Folder Include="prediction\" />
     <Folder Include="train\" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="release\best_sign_model.pth" />
+    <Content Include="release\label_map.json" />
     <Content Include="models\hand_landmarker.task" />
     <Content Include="models\pose_landmarker_full.task" />
+    <Content Include="release\README.md" />
+    <Content Include="release\requirements.txt" />
     <Content Include="requirements.txt" />
   </ItemGroup>
   <ItemGroup>

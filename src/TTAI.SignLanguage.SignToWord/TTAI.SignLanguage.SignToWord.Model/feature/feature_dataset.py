@@ -158,13 +158,47 @@ class FeatureDataset(Dataset):
         return kp
 
     @staticmethod
+    def _normalize_body_relative(
+        kp: np.ndarray, cfg: SLConfig
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """Center valid landmarks on the nose and scale by median shoulder width."""
+        kp = kp.astype(np.float32, copy=False)
+        valid = np.any(kp != 0.0, axis=-1)
+        nose_valid = valid[:, cfg.NOSE_IDX]
+        shoulders_valid = valid[:, cfg.L_SHOULDER_IDX] & valid[:, cfg.R_SHOULDER_IDX]
+        anchor_valid = nose_valid | shoulders_valid
+
+        if not np.any(anchor_valid):
+            return kp.copy(), valid
+
+        anchors = np.zeros((kp.shape[0], 3), dtype=np.float32)
+        anchors[nose_valid] = kp[nose_valid, cfg.NOSE_IDX]
+        shoulder_fallback = ~nose_valid & shoulders_valid
+        anchors[shoulder_fallback] = (
+            kp[shoulder_fallback, cfg.L_SHOULDER_IDX]
+            + kp[shoulder_fallback, cfg.R_SHOULDER_IDX]
+        ) * np.float32(0.5)
+        anchors[~anchor_valid] = np.median(anchors[anchor_valid], axis=0)
+
+        shoulder_widths = np.linalg.norm(
+            kp[shoulders_valid, cfg.L_SHOULDER_IDX]
+            - kp[shoulders_valid, cfg.R_SHOULDER_IDX],
+            axis=-1,
+        )
+        scale = np.median(shoulder_widths) if shoulder_widths.size else np.float32(1.0)
+        scale = max(float(scale), 1e-6)
+
+        normalized = np.zeros_like(kp)
+        normalized[valid] = ((kp - anchors[:, None, :]) / scale)[valid]
+        return normalized, valid
+
+    @staticmethod
     def compute_features(kp: np.ndarray, cfg: SLConfig | None = None) -> np.ndarray:
         cfg = cfg or SLConfig()
-        kp = kp.astype(np.float32, copy=False)
+        kp, valid_p = FeatureDataset._normalize_body_relative(kp, cfg)
         T = kp.shape[0]
 
-        valid_p = np.abs(kp).sum(axis=-1, keepdims=True) > 0
-
+        valid_p = valid_p[..., None]
         vel = np.zeros_like(kp)
         if T > 1:
             valid_v = valid_p[1:] & valid_p[:-1]
@@ -181,10 +215,13 @@ class FeatureDataset(Dataset):
         rh = kp[:, cfg.RH_START : cfg.RH_START + 21, :]
 
         # Require both the landmark and its wrist anchor to be valid before wrist-centering
-        lh_wrist_valid = np.abs(lh[:, 0:1, :]).sum(axis=-1, keepdims=True) > 0
-        rh_wrist_valid = np.abs(rh[:, 0:1, :]).sum(axis=-1, keepdims=True) > 0
-        lh_valid = (np.abs(lh).sum(axis=-1, keepdims=True) > 0) & lh_wrist_valid
-        rh_valid = (np.abs(rh).sum(axis=-1, keepdims=True) > 0) & rh_wrist_valid
+        valid_landmarks = valid_p
+        lh_valid = valid_landmarks[:, cfg.LH_START : cfg.LH_START + 21, :]
+        rh_valid = valid_landmarks[:, cfg.RH_START : cfg.RH_START + 21, :]
+        lh_wrist_valid = lh_valid[:, 0:1, :]
+        rh_wrist_valid = rh_valid[:, 0:1, :]
+        lh_valid = lh_valid & lh_wrist_valid
+        rh_valid = rh_valid & rh_wrist_valid
 
         zero32 = np.float32(0.0)
         lh_local = np.where(lh_valid, lh - lh[:, 0:1, :], zero32)

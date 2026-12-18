@@ -9,9 +9,9 @@ nav_order: 1
 
 The section provides details on training the model.
 
-## Setup & In-RAM Preloading (train.py + feature_dataset.py)
+## Setup & In-RAM Preloading (training_run.py + feature_dataset.py)
 
-Runs once at the start of ``train.py``.
+Runs once at the start of ``train.training_run``.
 
 1. **Seed & Load CSVs**: Locks random seeds (SEED = 42), loads ``train.csv`` and ``val.csv`` from the dataset, builds a deterministic ``label_to_idx`` dictionary mapping each gloss word to an integer (0 to 2730), and saves ``checkpoints/label_map.json``.
 
@@ -29,7 +29,7 @@ Repeats for EPOCHS = 60 epochs.
 	- Grabs a copy of a (64, 49, 3) array from RAM and applies random speed warping, horizontal mirroring (swapping left/right hands and pose joints), 2D rotation/scaling around the nose, 6-frame temporal masking, and Gaussian jitter.
 
 2. **Feature Engineering (compute_features)**:
-	- Converts (64, 49, 3) coordinates into (64, 567) features: 441 global position/velocity/acceleration values + 126 wrist-centered left/right hand coordinates.
+	- Applies nose-centered, median-shoulder-width-scaled coordinates, then converts (64, 49, 3) landmarks into (64, 567) features: 441 body-relative position/velocity/acceleration values + 126 wrist-centered left/right hand-shape coordinates.
 
 	- DataLoader stacks 64 samples into a batch x of shape (64, 64, 567) and targets y of shape (64,).
 
