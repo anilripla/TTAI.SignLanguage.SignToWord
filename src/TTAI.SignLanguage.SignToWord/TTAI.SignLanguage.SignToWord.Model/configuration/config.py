@@ -135,6 +135,7 @@ class SLConfig:
     VIDEO_DIR = Path(os.getenv("ASL_VIDEO_DIR") or DATA_DIR / "videos")
     CACHE_DIR = Path(os.getenv("ASL_CACHE_DIR") or DATA_DIR / "processed_cache")
     SPLITS_DIR = Path(os.getenv("ASL_SPLITS_DIR") or DATA_DIR / "splits")
+    CHECKPOINT_DIR = Path(os.getenv("ASL_CHECKPOINT_DIR") or DATA_DIR / "checkpoints")
 
     # MediaPipe Tasks Model Paths (keep consistent between training & mobile app)
     MODEL_DIR = Path(os.getenv("ASL_MODEL_DIR") or BASE_DIR / "models")
@@ -167,7 +168,7 @@ class SLConfig:
     EPOCHS = 60
     LR = 1e-3
     WEIGHT_DECAY = 1e-2
-    HIDDEN_DIM = 384
+    HIDDEN_DIM = 512
 
     CPU_CORES = _detect_physical_cores()
     NUM_WORKERS = max(0, min(4, CPU_CORES - 1))

@@ -1,3 +1,4 @@
+import copy
 import json
 import math
 import os
@@ -9,11 +10,32 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 from configuration.config import SLConfig
 from feature.feature_dataset import FeatureDataset
 from train.model import SLNeuralNetwork
+
+
+class ModelEMA:
+    """Exponential Moving Average of model weights for smoother, higher-accuracy validation."""
+
+    def __init__(self, model: nn.Module, decay: float = 0.999):
+        self.ema = copy.deepcopy(model).eval()
+        self.decay = decay
+        for p in self.ema.parameters():
+            p.requires_grad_(False)
+
+    @torch.no_grad()
+    def update(self, model: nn.Module) -> None:
+        msd = model.state_dict()
+        for k, ema_v in self.ema.state_dict().items():
+            model_v = msd[k].detach()
+            if ema_v.dtype.is_floating_point:
+                ema_v.mul_(self.decay).add_(model_v, alpha=1.0 - self.decay)
+            else:
+                ema_v.copy_(model_v)
 
 
 def seed_worker(worker_id: int) -> None:
@@ -27,8 +49,6 @@ def configure_hardware(device: torch.device, is_preloaded: bool = True) -> dict:
     is_windows = platform.system() == "Windows"
 
     if device.type == "cuda":
-        # On GPU, fork() shares read-only preloaded RAM via copy-on-write;
-        # on Windows (spawn), keep workers=0 when preloaded to avoid duplicating RAM.
         workers = 0 if (is_preloaded and is_windows) else 2
         return {"num_workers": workers, "pin_memory": True}
 
@@ -65,7 +85,78 @@ def compute_topk_accuracy(logits: torch.Tensor, targets: torch.Tensor, topk=(1, 
     return results
 
 
-def train_one_epoch(model, loader, criterion, optimizer, scaler, device, amp_dtype: torch.dtype = torch.float16):
+def mirror_feature_tensor(x: torch.Tensor, cfg: SLConfig) -> torch.Tensor:
+    """Mirrors already-normalized 687-dim feature sequences along the X axis for TTA."""
+    # x: (B, T, 687)
+    # 0..441: 49 landmarks * 9 (pos_xyz, vel_xyz, acc_xyz) -> negate all X channels (every 3rd starting at 0)
+    # 441..567: 42 local hand joints * 3 (LH 0..63, RH 63..126) -> negate X & swap LH <-> RH
+    # 567..687: 40 finger bones * 3 (LH 0..60, RH 60..120) -> negate X & swap LH <-> RH
+    x_mir = x.clone()
+
+    # 1. Negate all X coordinates across the entire 687-dim vector (since every block is [x, y, z] triplets)
+    x_mir[..., 0::3] = -x_mir[..., 0::3]
+
+    # 2. Swap left/right upper-body landmarks in global pos/vel/acc (indices 1<->2, 3<->4, 5<->6)
+    g = x_mir[..., :441].view(x.size(0), x.size(1), cfg.NUM_LANDMARKS, 9)
+    g[:, :, [1, 2, 3, 4, 5, 6], :] = g[:, :, [2, 1, 4, 3, 6, 5], :]
+    x_mir[..., :441] = g.reshape(x.size(0), x.size(1), 441)
+
+    # 3. Swap Left Hand <-> Right Hand in local hand joints (441:504 <-> 504:567)
+    lh_local = x_mir[..., 441:504].clone()
+    x_mir[..., 441:504] = x_mir[..., 504:567]
+    x_mir[..., 504:567] = lh_local
+
+    # 4. Swap Left Hand <-> Right Hand in finger bone vectors (567:627 <-> 627:687)
+    lh_bones = x_mir[..., 567:627].clone()
+    x_mir[..., 567:627] = x_mir[..., 627:687]
+    x_mir[..., 627:687] = lh_bones
+
+    return x_mir
+
+
+def apply_sequence_mixup(
+    x: torch.Tensor,
+    y: torch.Tensor,
+    num_classes: int,
+    alpha: float = 0.2,
+    prob: float = 0.5,
+    label_smoothing: float = 0.1,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Applies temporal-mask-safe Mixup and returns mixed inputs + soft target distributions."""
+    B = x.size(0)
+    off_value = label_smoothing / max(1, num_classes - 1)
+    targets = torch.full((B, num_classes), off_value, device=x.device, dtype=torch.float32)
+    targets.scatter_(1, y.unsqueeze(1), 1.0 - label_smoothing)
+
+    if alpha <= 0.0 or random.random() >= prob or B < 2:
+        return x, targets
+
+    lam = float(np.random.beta(alpha, alpha))
+    perm = torch.randperm(B, device=x.device)
+    x_mixed = lam * x + (1.0 - lam) * x[perm]
+    targets_mixed = lam * targets + (1.0 - lam) * targets[perm]
+    return x_mixed, targets_mixed
+
+
+def soft_cross_entropy(logits: torch.Tensor, soft_targets: torch.Tensor) -> torch.Tensor:
+    log_probs = F.log_softmax(logits, dim=-1)
+    return -(soft_targets * log_probs).sum(dim=-1).mean()
+
+
+def train_one_epoch(
+    model: nn.Module,
+    raw_model: nn.Module,
+    ema: ModelEMA,
+    loader: DataLoader,
+    optimizer: torch.optim.Optimizer,
+    scaler: torch.amp.GradScaler,
+    device: torch.device,
+    num_classes: int,
+    amp_dtype: torch.dtype = torch.float16,
+    mixup_alpha: float = 0.2,
+    mixup_prob: float = 0.5,
+    label_smoothing: float = 0.1,
+):
     model.train()
     total_loss = 0.0
     top1_correct = 0.0
@@ -75,17 +166,29 @@ def train_one_epoch(model, loader, criterion, optimizer, scaler, device, amp_dty
     for x, y in loader:
         x = x.to(device, non_blocking=True)
         y = y.to(device, non_blocking=True)
+
+        x_in, soft_y = apply_sequence_mixup(
+            x,
+            y,
+            num_classes=num_classes,
+            alpha=mixup_alpha,
+            prob=mixup_prob,
+            label_smoothing=label_smoothing,
+        )
+
         optimizer.zero_grad(set_to_none=True)
 
         with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=(device.type == "cuda")):
-            logits = model(x)
-            loss = criterion(logits, y)
+            logits = model(x_in)
+            loss = soft_cross_entropy(logits, soft_y)
 
         scaler.scale(loss).backward()
         scaler.unscale_(optimizer)
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
         scaler.step(optimizer)
         scaler.update()
+
+        ema.update(raw_model)
 
         batch_size = x.size(0)
         total_loss += loss.item() * batch_size
@@ -102,12 +205,22 @@ def train_one_epoch(model, loader, criterion, optimizer, scaler, device, amp_dty
 
 
 @torch.no_grad()
-def validate(model, loader, criterion, device, amp_dtype: torch.dtype = torch.float16):
+def validate(
+    model: nn.Module,
+    loader: DataLoader,
+    criterion: nn.Module,
+    device: torch.device,
+    cfg: SLConfig,
+    amp_dtype: torch.dtype = torch.float16,
+    use_mirror_tta: bool = True,
+):
     model.eval()
     total_loss = 0.0
     top1_correct = 0.0
     top5_correct = 0.0
     total_samples = 0
+
+    can_mirror_tta = use_mirror_tta and (cfg.IN_FEATURES == 687)
 
     for x, y in loader:
         x = x.to(device, non_blocking=True)
@@ -115,6 +228,9 @@ def validate(model, loader, criterion, device, amp_dtype: torch.dtype = torch.fl
 
         with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=(device.type == "cuda")):
             logits = model(x)
+            if can_mirror_tta:
+                logits_mir = model(mirror_feature_tensor(x, cfg))
+                logits = 0.5 * (logits + logits_mir)
             loss = criterion(logits, y)
 
         batch_size = x.size(0)
@@ -135,11 +251,14 @@ def fit(
     model: nn.Module,
     train_dataset,
     val_dataset,
+    cfg: SLConfig,
     epochs: int = 80,
     batch_size: int = 64,
     lr: float = 1e-3,
     weight_decay: float = 1e-2,
     warmup_epochs: int = 5,
+    ema_decay: float = 0.999,
+    use_mirror_tta: bool = True,
     checkpoint_dir: str = "checkpoints",
     resume_path: str | None = None,
 ):
@@ -154,9 +273,9 @@ def fit(
     use_scaler = (device.type == "cuda") and not use_bf16
 
     model.to(device)
-
     raw_model = model
-    # Only compile on Ampere+ GPUs (compute capability >= 8.0); skips slow compile overhead on T4
+    ema = ModelEMA(raw_model, decay=ema_decay)
+
     if device.type == "cuda" and platform.system() != "Windows":
         major, _ = torch.cuda.get_device_capability(device)
         if major >= 8:
@@ -197,7 +316,8 @@ def fit(
             f"Check CACHE_DIR/splits or reduce batch_size={batch_size}."
         )
 
-    criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
+    num_classes = getattr(raw_model, "num_classes", len(train_dataset.samples))
+    val_criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = get_cosine_schedule_with_warmup(optimizer, warmup_epochs, epochs)
     scaler = torch.amp.GradScaler(enabled=use_scaler)
@@ -207,12 +327,25 @@ def fit(
     best_path = os.path.join(checkpoint_dir, "best_sign_model.pth")
     last_path = os.path.join(checkpoint_dir, "last_sign_model.pth")
 
-    # Auto-resume from last_sign_model.pth if resume_path is not explicitly set
     effective_resume = resume_path or (last_path if os.path.isfile(last_path) else None)
     if effective_resume and os.path.isfile(effective_resume):
         print(f"Resuming training from checkpoint: {effective_resume}")
         ckpt = torch.load(effective_resume, map_location=device, weights_only=False)
+
+        ckpt_in = ckpt.get("in_features")
+        ckpt_hid = ckpt.get("hidden_dim")
+        if (ckpt_in and ckpt_in != cfg.IN_FEATURES) or (ckpt_hid and ckpt_hid != cfg.HIDDEN_DIM):
+            raise RuntimeError(
+                f"Checkpoint architecture mismatch! Checkpoint has (in_features={ckpt_in}, hidden_dim={ckpt_hid}), "
+                f"but SLConfig specifies (in_features={cfg.IN_FEATURES}, hidden_dim={cfg.HIDDEN_DIM}). "
+                f"Use a fresh ASL_CHECKPOINT_DIR for the upgraded architecture."
+            )
+
         raw_model.load_state_dict(ckpt["model_state_dict"])
+        if "ema_state_dict" in ckpt:
+            ema.ema.load_state_dict(ckpt["ema_state_dict"])
+        else:
+            ema.ema.load_state_dict(ckpt["model_state_dict"])
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         scheduler.load_state_dict(ckpt["scheduler_state_dict"])
         if "scaler_state_dict" in ckpt and use_scaler:
@@ -224,18 +357,34 @@ def fit(
     gpu_name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
     print(
         f"Device: {device} ({gpu_name}) | AMP: {amp_dtype if device.type == 'cuda' else 'off'} | "
-        f"Workers: {hw['num_workers']} | Batch: {batch_size} | "
-        f"Train: {len(train_dataset)} | Val: {len(val_dataset)}"
+        f"IN: {cfg.IN_FEATURES} | HIDDEN: {cfg.HIDDEN_DIM} | EMA: {ema_decay} | "
+        f"Mirror TTA: {use_mirror_tta} | Train: {len(train_dataset)} | Val: {len(val_dataset)}"
     )
 
     for epoch in range(start_epoch, epochs + 1):
         start_time = time.time()
 
         train_loss, train_top1, train_top5 = train_one_epoch(
-            model, train_loader, criterion, optimizer, scaler, device, amp_dtype
+            model=model,
+            raw_model=raw_model,
+            ema=ema,
+            loader=train_loader,
+            optimizer=optimizer,
+            scaler=scaler,
+            device=device,
+            num_classes=num_classes,
+            amp_dtype=amp_dtype,
         )
+
+        # Evaluate using smoothed EMA weights + Mirror TTA
         val_loss, val_top1, val_top5 = validate(
-            model, val_loader, criterion, device, amp_dtype
+            model=ema.ema,
+            loader=val_loader,
+            criterion=val_criterion,
+            device=device,
+            cfg=cfg,
+            amp_dtype=amp_dtype,
+            use_mirror_tta=use_mirror_tta,
         )
 
         scheduler.step()
@@ -245,12 +394,16 @@ def fit(
         print(
             f"Epoch [{epoch:03d}/{epochs:03d}] ({elapsed:.1f}s) | LR: {current_lr:.2e} | "
             f"Train Loss: {train_loss:.4f} Top-1: {train_top1:.2f}% Top-5: {train_top5:.2f}% | "
-            f"Val Loss: {val_loss:.4f} Top-1: {val_top1:.2f}% Top-5: {val_top5:.2f}%"
+            f"EMA Val Loss: {val_loss:.4f} Top-1: {val_top1:.2f}% Top-5: {val_top5:.2f}%"
         )
 
         checkpoint = {
             "epoch": epoch,
+            "in_features": cfg.IN_FEATURES,
+            "hidden_dim": cfg.HIDDEN_DIM,
+            "num_classes": num_classes,
             "model_state_dict": raw_model.state_dict(),
+            "ema_state_dict": ema.ema.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
             "scheduler_state_dict": scheduler.state_dict(),
             "scaler_state_dict": scaler.state_dict(),
@@ -260,10 +413,13 @@ def fit(
 
         if val_top1 > best_val_top1:
             best_val_top1 = val_top1
-            torch.save(checkpoint, best_path)
-            print(f"  --> Saved new best model (Val Top-1: {best_val_top1:.2f}%)")
+            # Save EMA weights as the primary model_state_dict in best_sign_model.pth for direct inference
+            best_checkpoint = dict(checkpoint)
+            best_checkpoint["model_state_dict"] = ema.ema.state_dict()
+            torch.save(best_checkpoint, best_path)
+            print(f"  --> Saved new best EMA model (Val Top-1: {best_val_top1:.2f}%)")
 
-    print(f"\nTraining complete! Best Validation Top-1 Accuracy: {best_val_top1:.2f}%")
+    print(f"\nTraining complete! Best EMA Validation Top-1 Accuracy: {best_val_top1:.2f}%")
     return best_path
 
 
@@ -275,7 +431,7 @@ if __name__ == "__main__":
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(cfg.SEED)
 
-    checkpoint_dir = os.getenv("ASL_CHECKPOINT_DIR", "checkpoints")
+    checkpoint_dir = os.getenv("ASL_CHECKPOINT_DIR", "checkpoints_v2")
     os.makedirs(checkpoint_dir, exist_ok=True)
 
     train_df = pd.read_csv(cfg.SPLITS_DIR / "train.csv")
@@ -315,16 +471,17 @@ if __name__ == "__main__":
         dropout=0.2,
     )
 
-    # Use larger batch size automatically when a CUDA GPU is available
     batch_size = 128 if torch.cuda.is_available() else cfg.BATCH_SIZE
 
     fit(
         model=model,
         train_dataset=train_dataset,
         val_dataset=val_dataset,
+        cfg=cfg,
         epochs=cfg.EPOCHS,
         batch_size=batch_size,
         lr=cfg.LR,
         weight_decay=cfg.WEIGHT_DECAY,
         checkpoint_dir=checkpoint_dir,
     )
+

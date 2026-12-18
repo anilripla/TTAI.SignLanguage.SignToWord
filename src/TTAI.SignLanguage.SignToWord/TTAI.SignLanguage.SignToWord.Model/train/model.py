@@ -1,3 +1,4 @@
+import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -43,7 +44,7 @@ class SEBlock1D(nn.Module):
 
 
 class Conv1DBlock(nn.Module):
-    """Upgraded Depthwise-Separable Residual Block with dilation, SE, and DropPath."""
+    """Depthwise-Separable Residual Block with dilation, SE, and DropPath."""
 
     def __init__(
         self,
@@ -69,7 +70,7 @@ class Conv1DBlock(nn.Module):
         self.pw_conv = nn.Conv1d(channels, channels, kernel_size=1, bias=False)
         self.bn2 = nn.BatchNorm1d(channels)
         self.se = SEBlock1D(channels, reduction=8)
-        self.dropout = nn.Dropout1d(dropout)  # Drops whole channels across time
+        self.dropout = nn.Dropout1d(dropout)
         self.drop_path = DropPath(drop_path)
 
     def forward(self, x: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
@@ -80,13 +81,47 @@ class Conv1DBlock(nn.Module):
             x = x * mask
         x = self.se(x, mask=mask)
         x = self.dropout(x)
-        return residual + self.drop_path(x)
+        out = residual + self.drop_path(x)
+        if mask is not None:
+            out = out * mask
+        return out
+
+
+class SinusoidalPositionalEncoding(nn.Module):
+    """Injects temporal order information before self-attention."""
+
+    def __init__(self, d_model: int, max_len: int = 256):
+        super().__init__()
+        pe = torch.zeros(max_len, d_model)
+        position = torch.arange(0, max_len, dtype=torch.float32).unsqueeze(1)
+        div_term = torch.exp(
+            torch.arange(0, d_model, 2, dtype=torch.float32) * (-math.log(10000.0) / d_model)
+        )
+        pe[:, 0::2] = torch.sin(position * div_term)
+        pe[:, 1::2] = torch.cos(position * div_term)
+        self.register_buffer("pe", pe.unsqueeze(0), persistent=False)  # (1, max_len, d_model)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: (B, T, C)
+        T = x.size(1)
+        if T <= self.pe.size(1):
+            return x + self.pe[:, :T, :]
+        d_model = x.size(2)
+        position = torch.arange(0, T, device=x.device, dtype=torch.float32).unsqueeze(1)
+        div_term = torch.exp(
+            torch.arange(0, d_model, 2, device=x.device, dtype=torch.float32)
+            * (-math.log(10000.0) / d_model)
+        )
+        pe = torch.zeros(1, T, d_model, device=x.device, dtype=x.dtype)
+        pe[0, :, 0::2] = torch.sin(position * div_term)
+        pe[0, :, 1::2] = torch.cos(position * div_term)
+        return x + pe
 
 
 class MultiHeadAttentionPooling(nn.Module):
     """Multi-head masked temporal pooling to capture start, stroke, and end phases."""
 
-    def __init__(self, channels: int, num_heads: int = 4):
+    def __init__(self, channels: int, num_heads: int = 8):
         super().__init__()
         assert channels % num_heads == 0, "channels must be divisible by num_heads"
         self.num_heads = num_heads
@@ -111,12 +146,16 @@ class MultiHeadAttentionPooling(nn.Module):
 class SLNeuralNetwork(nn.Module):
     def __init__(
         self,
-        in_features: int = 567,
+        in_features: int = 687,
         num_classes: int = 2731,
-        hidden_dim: int = 384,
+        hidden_dim: int = 512,
         dropout: float = 0.2,
     ):
         super().__init__()
+        self.in_features = in_features
+        self.hidden_dim = hidden_dim
+        self.num_classes = num_classes
+
         self.input_proj = nn.Sequential(
             nn.Linear(in_features, hidden_dim, bias=False),
             nn.LayerNorm(hidden_dim),
@@ -124,7 +163,7 @@ class SLNeuralNetwork(nn.Module):
             nn.Dropout(dropout * 0.5),
         )
 
-        # Progressive dilation expands receptive field from 13 frames -> 37 frames
+        # Local spatio-temporal motion stem (receptive field: 37 frames)
         self.blocks = nn.ModuleList([
             Conv1DBlock(hidden_dim, kernel_size=5, dilation=1, dropout=dropout, drop_path=0.05),
             Conv1DBlock(hidden_dim, kernel_size=5, dilation=2, dropout=dropout, drop_path=0.10),
@@ -132,14 +171,30 @@ class SLNeuralNetwork(nn.Module):
             Conv1DBlock(hidden_dim, kernel_size=3, dilation=1, dropout=dropout, drop_path=0.20),
         ])
 
+        # Global sequence modeling across the entire sign
+        self.pos_enc = SinusoidalPositionalEncoding(hidden_dim)
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=hidden_dim,
+            nhead=8,
+            dim_feedforward=hidden_dim * 4,
+            dropout=dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.transformer = nn.TransformerEncoder(
+            encoder_layer,
+            num_layers=2,
+            enable_nested_tensor=False,
+        )
+
         self.norm = nn.LayerNorm(hidden_dim)
-        self.pool = MultiHeadAttentionPooling(hidden_dim, num_heads=4)
+        self.pool = MultiHeadAttentionPooling(hidden_dim, num_heads=8)
         self.classifier = nn.Sequential(
             nn.Dropout(0.4),
             nn.Linear(hidden_dim, num_classes),
         )
 
-        # Tie weights between input projection and classifier if dimensions match (optional)
         self._init_weights()
 
     def _init_weights(self):
@@ -151,18 +206,27 @@ class SLNeuralNetwork(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # Derive active frame mask directly from non-zero input frames: (B, T)
-        # Ensure at least 1 frame is True in case a sample is completely zeroed out
         frame_mask = x.abs().sum(dim=-1) > 0
         all_zero = ~frame_mask.any(dim=1, keepdim=True)
         frame_mask = frame_mask | all_zero
+        mask_expanded = frame_mask.unsqueeze(-1)  # (B, T, 1)
 
-        x = self.input_proj(x)              # (B, T, C)
-        x = x.transpose(1, 2)               # (B, C, T)
-        mask_1d = frame_mask.unsqueeze(1)   # (B, 1, T)
+        # Project inputs and immediately zero out LayerNorm'd padded frames
+        x = self.input_proj(x) * mask_expanded  # (B, T, C)
 
+        # Local temporal convolutions
+        x = x.transpose(1, 2)                   # (B, C, T)
+        mask_1d = frame_mask.unsqueeze(1)       # (B, 1, T)
         for block in self.blocks:
             x = block(x, mask=mask_1d)
 
-        x = self.norm(x.transpose(1, 2))    # (B, T, C)
-        x = self.pool(x, mask=frame_mask)   # (B, C)
-        return self.classifier(x)           # (B, num_classes)
+        # Global self-attention across active frames
+        x = x.transpose(1, 2)                   # (B, T, C)
+        x = self.pos_enc(x) * mask_expanded
+        x = self.transformer(x, src_key_padding_mask=~frame_mask)
+        x = x * mask_expanded
+
+        # Temporal pooling and classification
+        x = self.norm(x)                        # (B, T, C)
+        x = self.pool(x, mask=frame_mask)       # (B, C)
+        return self.classifier(x)               # (B, num_classes)

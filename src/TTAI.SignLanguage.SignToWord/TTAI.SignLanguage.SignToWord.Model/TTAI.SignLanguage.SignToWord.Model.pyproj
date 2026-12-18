@@ -31,7 +31,7 @@
     <Compile Include="extractor\landmark_extractor.py" />
     <Compile Include="feature\__init__.py" />
     <Compile Include="release\predict.py" />
-    <Compile Include="prediction\__init__.py" />
+    <Compile Include="train\eval.py" />
     <Compile Include="train\export_model.py" />
     <Compile Include="train\model.py">
       <SubType>Code</SubType>
@@ -55,7 +55,6 @@
     <Folder Include="extractor\" />
     <Folder Include="feature\" />
     <Folder Include="release\" />
-    <Folder Include="prediction\" />
     <Folder Include="train\" />
   </ItemGroup>
   <ItemGroup>

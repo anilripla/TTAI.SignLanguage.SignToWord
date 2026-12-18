@@ -13,7 +13,7 @@ import torch
 
 from model import SLNeuralNetwork
 
-# Exact constants matching training configuration
+# Exact constants matching updated training configuration
 SEQ_LEN = 64
 NUM_LANDMARKS = 49
 POSE_UPPER = [0, 11, 12, 13, 14, 15, 16]
@@ -23,14 +23,25 @@ MAX_FRAME_WIDTH = 640
 STRIDE_MULTIPLIER = 1.25
 POSE_VISIBILITY_THRESH = 0.35
 
+# Standard 21-point MediaPipe Hand skeleton parent-to-child connections (20 bones per hand)
+HAND_BONE_PAIRS: tuple[tuple[int, int], ...] = (
+    (0, 1), (1, 2), (2, 3), (3, 4),         # Thumb: wrist -> CMC -> MCP -> IP -> TIP
+    (0, 5), (5, 6), (6, 7), (7, 8),         # Index: wrist -> MCP -> PIP -> DIP -> TIP
+    (0, 9), (9, 10), (10, 11), (11, 12),    # Middle: wrist -> MCP -> PIP -> DIP -> TIP
+    (0, 13), (13, 14), (14, 15), (15, 16),  # Ring: wrist -> MCP -> PIP -> DIP -> TIP
+    (0, 17), (17, 18), (18, 19), (19, 20),  # Pinky: wrist -> MCP -> PIP -> DIP -> TIP
+)
+HAND_BONE_PARENTS = np.array([p for p, _ in HAND_BONE_PAIRS], dtype=np.int64)
+HAND_BONE_CHILDREN = np.array([c for _, c in HAND_BONE_PAIRS], dtype=np.int64)
+
 MEDIAPIPE_MODEL_URLS = {
     "pose_landmarker_full.task": (
         "https://googleapis.com"
-        "pose_landmarker_full/float16/latest/pose_landmarker_full.task"
+        "pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task"
     ),
     "hand_landmarker.task": (
         "https://googleapis.com"
-        "hand_landmarker/float16/latest/hand_landmarker.task"
+        "hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task"
     ),
 }
 
@@ -220,76 +231,3 @@ def _normalize_body_relative(kp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     normalized = np.zeros_like(kp)
     normalized[valid] = ((kp - anchors[:, None, :]) / scale)[valid]
     return normalized, valid
-
-
-def compute_features(kp: np.ndarray) -> np.ndarray:
-    """Converts keypoints into body-relative position, motion, and wrist-relative features."""
-    kp, valid_p = _normalize_body_relative(kp)
-    T = kp.shape[0]
-    valid_p = valid_p[..., None]
-
-    vel = np.zeros_like(kp)
-    if T > 1:
-        vel[1:] = (kp[1:] - kp[:-1]) * (valid_p[1:] & valid_p[:-1])
-
-    acc = np.zeros_like(kp)
-    if T > 2:
-        acc[2:] = (vel[2:] - vel[1:-1]) * (valid_p[2:] & valid_p[1:-1] & valid_p[:-2])
-
-    global_features = np.concatenate([kp, vel, acc], axis=-1).reshape(T, -1)
-
-    lh = kp[:, LH_START : LH_START + 21, :]
-    rh = kp[:, RH_START : RH_START + 21, :]
-
-    lh_valid = valid_p[:, LH_START : LH_START + 21, :]
-    rh_valid = valid_p[:, RH_START : RH_START + 21, :]
-    lh_valid = lh_valid & lh_valid[:, 0:1, :]
-    rh_valid = rh_valid & rh_valid[:, 0:1, :]
-
-    lh_local = np.where(lh_valid, lh - lh[:, 0:1, :], np.float32(0.0))
-    rh_local = np.where(rh_valid, rh - rh[:, 0:1, :], np.float32(0.0))
-
-    local_hand_features = np.concatenate([lh_local, rh_local], axis=1).reshape(T, -1)
-    return np.concatenate([global_features, local_hand_features], axis=-1)
-
-
-def predict_sign(
-    video_path: str | Path,
-    checkpoint_path: str | Path = "best_sign_model.pth",
-    label_map_path: str | Path = "label_map.json",
-    pose_model_path: str | Path = "pose_landmarker_full.task",
-    hand_model_path: str | Path = "hand_landmarker.task",
-    top_k: int = 5,
-) -> list[tuple[str, float]]:
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-    with open(label_map_path, "r", encoding="utf-8") as f:
-        raw_map = json.load(f)
-    first_val = next(iter(raw_map.values()))
-    idx_to_label = (
-        {int(k): v for k, v in raw_map.items()}
-        if isinstance(first_val, str)
-        else {int(v): k for k, v in raw_map.items()}
-    )
-
-    model = SLNeuralNetwork(num_classes=len(idx_to_label)).to(device)
-    ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
-    state_dict = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
-    model.load_state_dict(state_dict)
-    model.eval()
-
-    kp = extract_keypoints_from_video(video_path, pose_model_path, hand_model_path)
-    features = compute_features(kp)  # (64, 567)
-    tensor_in = torch.from_numpy(features).unsqueeze(0).to(device)  # (1, 64, 567)
-
-    with torch.no_grad():
-        probs = torch.softmax(model(tensor_in), dim=-1)[0]
-        top_probs, top_indices = torch.topk(probs, k=min(top_k, len(idx_to_label)))
-
-    return [(idx_to_label[int(idx)], float(prob)) for idx, prob in zip(top_indices, top_probs)]
-
-
-if __name__ == "__main__":
-    results = predict_sign("sample_sign.mp4")
-    for rank, (gloss, conf) in enumerate(results, start=1):
-        print(f"{rank}. {gloss}: {conf:.2%}")

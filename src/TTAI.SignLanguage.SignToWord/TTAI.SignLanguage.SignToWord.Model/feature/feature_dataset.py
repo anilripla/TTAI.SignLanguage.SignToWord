@@ -11,9 +11,20 @@ from tqdm import tqdm
 
 from configuration.config import SLConfig
 
+# Standard 21-point MediaPipe Hand skeleton parent-to-child connections (20 bones per hand)
+HAND_BONE_PAIRS: Tuple[Tuple[int, int], ...] = (
+    (0, 1), (1, 2), (2, 3), (3, 4),         # Thumb: wrist -> CMC -> MCP -> IP -> TIP
+    (0, 5), (5, 6), (6, 7), (7, 8),         # Index: wrist -> MCP -> PIP -> DIP -> TIP
+    (0, 9), (9, 10), (10, 11), (11, 12),    # Middle: wrist -> MCP -> PIP -> DIP -> TIP
+    (0, 13), (13, 14), (14, 15), (15, 16),  # Ring: wrist -> MCP -> PIP -> DIP -> TIP
+    (0, 17), (17, 18), (18, 19), (19, 20),  # Pinky: wrist -> MCP -> PIP -> DIP -> TIP
+)
+HAND_BONE_PARENTS = np.array([p for p, _ in HAND_BONE_PAIRS], dtype=np.int64)
+HAND_BONE_CHILDREN = np.array([c for _, c in HAND_BONE_PAIRS], dtype=np.int64)
+
 
 class FeatureDataset(Dataset):
-    """PyTorch Dataset with in-RAM preloading, float32 augmentations, and wrist-centered hand features."""
+    """PyTorch Dataset with in-RAM preloading, augmentations, palm-scaled hands, and bone vectors."""
 
     def __init__(
         self,
@@ -191,6 +202,36 @@ class FeatureDataset(Dataset):
         normalized = np.zeros_like(kp)
         normalized[valid] = ((kp - anchors[:, None, :]) / scale)[valid]
         return normalized, valid
+    
+    @staticmethod
+    def _extract_hand_shape_and_bones(
+        hand_kp: np.ndarray, hand_valid: np.ndarray
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """Computes palm-size-normalized wrist-centered joints (T, 21, 3) and bone vectors (T, 20, 3)."""
+        zero32 = np.float32(0.0)
+        wrist_valid = hand_valid[:, 0:1, :]
+        joint_valid = hand_valid & wrist_valid
+
+        # Center on wrist (index 0)
+        local_joints = np.where(joint_valid, hand_kp - hand_kp[:, 0:1, :], zero32)
+
+        # Normalize per frame by palm size (wrist [0] -> middle finger MCP) for depth invariance
+        mid_mcp_valid = joint_valid[:, 9, 0]
+        palm_len = np.linalg.norm(local_joints[:, 9, :], axis=-1)  # (T,)
+        valid_palms = mid_mcp_valid & (palm_len > 1e-4)
+        fallback_scale = np.median(palm_len[valid_palms]) if np.any(valid_palms) else np.float32(1.0)
+        palm_scale = np.where(valid_palms, palm_len, fallback_scale).astype(np.float32)
+        palm_scale = np.maximum(palm_scale, np.float32(1e-4))[:, None, None]
+
+        local_joints = np.where(joint_valid, local_joints / palm_scale, zero32)
+
+        # Compute 20 directed finger bone vectors (child - parent) from palm-scaled joints
+        parent_pts = local_joints[:, HAND_BONE_PARENTS, :]
+        child_pts = local_joints[:, HAND_BONE_CHILDREN, :]
+        bone_valid = joint_valid[:, HAND_BONE_PARENTS, :] & joint_valid[:, HAND_BONE_CHILDREN, :]
+        bones = np.where(bone_valid, child_pts - parent_pts, zero32)
+
+        return local_joints.astype(np.float32), bones.astype(np.float32)
 
     @staticmethod
     def compute_features(kp: np.ndarray, cfg: SLConfig | None = None) -> np.ndarray:
@@ -209,38 +250,19 @@ class FeatureDataset(Dataset):
             valid_a = valid_p[2:] & valid_p[1:-1] & valid_p[:-2]
             acc[2:] = (vel[2:] - vel[1:-1]) * valid_a
 
+        # (T, 49 * 9) = (T, 441)
         global_features = np.concatenate([kp, vel, acc], axis=-1).reshape(T, -1)
 
         lh = kp[:, cfg.LH_START : cfg.LH_START + 21, :]
         rh = kp[:, cfg.RH_START : cfg.RH_START + 21, :]
+        lh_valid = valid_p[:, cfg.LH_START : cfg.LH_START + 21, :]
+        rh_valid = valid_p[:, cfg.RH_START : cfg.RH_START + 21, :]
 
-        # Require both the landmark and its wrist anchor to be valid before wrist-centering
-        valid_landmarks = valid_p
-        lh_valid = valid_landmarks[:, cfg.LH_START : cfg.LH_START + 21, :]
-        rh_valid = valid_landmarks[:, cfg.RH_START : cfg.RH_START + 21, :]
-        lh_wrist_valid = lh_valid[:, 0:1, :]
-        rh_wrist_valid = rh_valid[:, 0:1, :]
-        lh_valid = lh_valid & lh_wrist_valid
-        rh_valid = rh_valid & rh_wrist_valid
+        lh_local, lh_bones = FeatureDataset._extract_hand_shape_and_bones(lh, lh_valid)
+        rh_local, rh_bones = FeatureDataset._extract_hand_shape_and_bones(rh, rh_valid)
 
-        zero32 = np.float32(0.0)
-        lh_local = np.where(lh_valid, lh - lh[:, 0:1, :], zero32)
-        rh_local = np.where(rh_valid, rh - rh[:, 0:1, :], zero32)
-
+        # (T, 42 * 3) = (T, 126) and (T, 40 * 3) = (T, 120) -> Total: 687 features
         local_hand_features = np.concatenate([lh_local, rh_local], axis=1).reshape(T, -1)
-        return np.concatenate([global_features, local_hand_features], axis=-1)
+        bone_features = np.concatenate([lh_bones, rh_bones], axis=1).reshape(T, -1)
+        return np.concatenate([global_features, local_hand_features, bone_features], axis=-1)
 
-    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
-        cache_path, label = self.samples[idx]
-
-        if self.preload:
-            # .copy() ensures training augmentations never modify the cached RAM array
-            kp = self._ram_cache[cache_path].copy()
-        else:
-            kp = np.load(cache_path, allow_pickle=False).astype(np.float32)
-
-        if self.is_train:
-            kp = self._augment(kp)
-
-        features = self.compute_features(kp, self.cfg)
-        return torch.from_numpy(features), torch.tensor(label, dtype=torch.long)
