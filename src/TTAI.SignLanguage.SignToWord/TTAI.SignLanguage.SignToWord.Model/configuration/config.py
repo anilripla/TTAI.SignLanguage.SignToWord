@@ -157,7 +157,7 @@ class SLConfig:
     SEQ_LEN = 64
     NUM_LANDMARKS = 49
     # 49*9 (Global Pos, Vel, Acc = 441) + 42*3 (Wrist-Centered LH & RH = 126) = 567
-    IN_FEATURES = (NUM_LANDMARKS * 3 * 3) + (42 * 3)
+    IN_FEATURES = (NUM_LANDMARKS * 3 * 3) + (42 * 3) + (40 * 3)
 
     # Mobile-aligned preprocessing settings
     MAX_FRAME_WIDTH = 640
